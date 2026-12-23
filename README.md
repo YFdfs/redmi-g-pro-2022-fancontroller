@@ -3,8 +3,6 @@
 适用于 Redmi G 2022（Rembrandt / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
 性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
-本版内核为自行重写（不再使用任何第三方风扇控制项目的代码），仅通过 PawnIO 官方模块访问 EC / SMU。
-
 ![设置页与运行诊断](docs/screenshot.png)
 
 ## 下载（v1.0）
