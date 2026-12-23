@@ -6,7 +6,7 @@
 适用于 Redmi G PRO 2022（Ryzen 7 6800H / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
 性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
-![设置页与运行诊断](docs/screenshot.png)
+![首页（主界面）](docs/screenshot.png)
 
 ## 下载（v1.0）
 
@@ -18,8 +18,7 @@
 | `REDMI-G-PRO-2022-FanController-v1.0-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先按包内「使用说明.txt」安装服务。 |
 | `REDMI-G-PRO-2022-FanController-v1.0-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
 
-使用前需安装 [PawnIO](https://pawnio.eu) 驱动；压缩包里已带 `PawnIOLib.dll`、`LpcIO.bin`、`RyzenSMU.bin`。
-详见压缩包内的「使用说明.txt」。
+使用前需先安装 [PawnIO](https://pawnio.eu) 驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
 
 ## 目录
 
