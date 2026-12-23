@@ -1,6 +1,6 @@
 # REDMI G PRO 2022 FanController
 
-适用于 Redmi G 2022（Rembrandt / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
+适用于 Redmi G 2022（Ryzen 7 6800H / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
 性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
 ![设置页与运行诊断](docs/screenshot.png)
