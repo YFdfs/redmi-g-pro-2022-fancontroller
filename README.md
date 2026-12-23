@@ -1,8 +1,10 @@
-# REDMI G PRO 2022 FanController
+<img width="844" height="623" alt="image" src="https://github.com/user-attachments/assets/b40428b3-6798-43b1-9a62-c6b3baca706f" /># REDMI G PRO 2022 FanController
 
 让ai写了个比官方控制台好用的东西，应该不会有什么太大的问题
 
-适用于 Redmi G 2022（Ryzen 7 6800H / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
+仅在Redmi G PRO 2022 锐龙版上通过测试，其他型号未知
+
+适用于 Redmi G PRO 2022（Ryzen 7 6800H / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
 性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
 ![设置页与运行诊断](docs/screenshot.png)
