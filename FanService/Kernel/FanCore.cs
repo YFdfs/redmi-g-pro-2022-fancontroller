@@ -1,0 +1,501 @@
+﻿// =============================================================================================
+//  FanCore.cs —— 风扇内核
+//
+//  整台机器“自动调速”的全部决策：按温度找档位，把档位写进 EC 的 FANx_Set_RPM。
+//  温度带 → 转速档；温度突变时加速检查；>=95°C 固定 50 档，再由
+//  OverrideHotBand 抬到 60 = 6000 RPM。
+//
+//  档位数组 Max[0..13] 和 FanSetting.cfg 的 $0_0..$0_D / $2_0..$2_D 一一对应：
+//    [0] 是“>95°C 那一档”（由 >95 的固定 50 接管，cfg 值不参与）
+//    [1]=>90, [2]=>85, ... [12]=>35, [13]=<=35 (MAX00)
+// =============================================================================================
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace FanService.Kernel
+{
+    public enum CoreStatus { NotInitialised = 0, WinIoFailed = 1, ConfigMissing = 2, Ready = 3 }
+
+    public struct Telemetry
+    {
+        public int CpuTemp, GpuTemp;
+        public int Fan1Rpm, Fan2Rpm;
+        public int Fan1GoalRpm, Fan2GoalRpm;
+        public int Fan1PwmPercent, Fan2PwmPercent;
+        public bool Sensor1Ok, Sensor2Ok, AutoRunning;
+    }
+
+    /// <summary>14 档曲线（下标 = cfg 的节点号，0 = 最高温档 … 13 = MAX00）。</summary>
+    public sealed class FanCurveConfig
+    {
+        internal const int Bands = 14;
+        internal readonly int[] F1 = new int[Bands];
+        internal readonly int[] F2 = new int[Bands];
+
+        public int GetFanRpm(int fan, int node) => (fan == 0 ? F1 : F2)[node];
+        public void SetFanRpm(int fan, int node, int rpm) => (fan == 0 ? F1 : F2)[node] = rpm;
+
+        /// <summary>把这份曲线写进内核的当前档位表（= 原 WriteToCoreGlobals）。</summary>
+        public void WriteToCoreGlobals() => FanCore.ApplyConfig(this);
+    }
+
+    public static class FanCore
+    {
+        private const int Bands = 14;
+
+        // ---- EC 寄存器地址（这台 REDMI G PRO 2022 / TIMI 的板子；与 FanConfig.cfg 里的值一致）----
+        private const ushort AddrFan1RpmHi = 0xC830, AddrFan1RpmLo = 0xC831;
+        private const ushort AddrFan2RpmHi = 0xC832, AddrFan2RpmLo = 0xC833;
+        private const ushort AddrFan1Goal = 0xC834, AddrFan2Goal = 0xC835;
+        private const ushort AddrFan1Set = 0xC83C, AddrFan2Set = 0xC83D;
+        private const ushort AddrFan1Pwm = 0x1805, AddrFan2Pwm = 0x1804;
+
+        // FanConfig.cfg 的 Temp_Sensor1..13 → 地址（$9_A / $9_B 选的编号就是这张表的下标）
+        private static readonly ushort[] SensorAddr =
+        {
+            0x0000,
+            0xC417, 0xC418, 0xC419, 0xC41A, 0xC41B, 0xC41C, 0xC41D,
+            0xC41E, 0xC41F, 0xC417, 0xC417, 0xC417, 0xC417
+        };
+
+        private sealed class Channel
+        {
+            public int[] Max = { 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60 };
+            public int Cycle = 40;
+            public int SuddenCycle = 10;
+            public int TempDiff = 6;
+            public int RaiseCounter;
+            public int Index;
+            public int LastTemp;
+            public int CurrentSpeed = 1;   // 上一次下发的档位（初值 1：第一次一定写）
+        }
+
+        private static readonly Channel _ch1 = new Channel();
+        private static readonly Channel _ch2 = new Channel();
+
+        private static EcPort _port;
+        private static CoreStatus _status = CoreStatus.NotInitialised;
+        private static string _detail = "";
+        private static int _tempSource;
+        private static bool _autoRun;
+
+        private static int _temp1, _temp2;
+        private static int _fan1Rpm, _fan2Rpm, _fan1Goal, _fan2Goal, _fan1Pwm, _fan2Pwm;
+        private static int _set1, _set2;
+        private static int _mgf1Id = 6, _mgf2Id = 6;
+
+        private static string SettingPath => Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg");
+
+        private static int NormSensor(int id) => (id >= 0 && id < SensorAddr.Length) ? id : 6;
+        private static ushort TempAddr1 => SensorAddr[NormSensor(_mgf1Id)];
+        private static ushort TempAddr2 => SensorAddr[NormSensor(_mgf2Id)];
+        private static bool SameSensor => NormSensor(_mgf1Id) == NormSensor(_mgf2Id);
+
+        // ------------------------------------------------------------------------------------ 状态
+        public static CoreStatus Status => _status;
+
+        public static string StatusText
+        {
+            get
+            {
+                switch (_status)
+                {
+                    case CoreStatus.Ready: return "EC 链路就绪";
+                    case CoreStatus.WinIoFailed:
+                        return string.IsNullOrEmpty(_detail) ? "PawnIO 初始化失败" : "PawnIO 初始化失败：" + _detail;
+                    case CoreStatus.ConfigMissing: return "缺少 FanSetting.cfg";
+                    default: return "未初始化";
+                }
+            }
+        }
+
+        public static CoreStatus Initialize()
+        {
+            if (_status == CoreStatus.Ready) return _status;
+            _detail = "";
+
+            try
+            {
+                if (_port == null) _port = new EcPort();
+                if (!_port.Open())
+                {
+                    _detail = _port.LastError;
+                    _status = CoreStatus.WinIoFailed;
+                    return _status;
+                }
+
+                // FanSetting.cfg 是可选的：存在就按它覆盖内置默认值，没有就用上面的内置表。
+                if (File.Exists(SettingPath)) ReloadSettingCfgFromDisk();
+
+                _port.SetReadPhase(false);
+                PollTempCore();
+                PollDisplayCore();
+                _status = CoreStatus.Ready;
+                return _status;
+            }
+            catch (Exception ex)
+            {
+                _detail = ex.Message;
+                _status = CoreStatus.WinIoFailed;
+                return _status;
+            }
+        }
+
+        public static Telemetry GetTelemetry()
+        {
+            var t = new Telemetry();
+            if (_status != CoreStatus.Ready) return t;
+            t.CpuTemp = _temp1;
+            t.GpuTemp = _temp2;
+            t.Sensor1Ok = _temp1 > 0 && _temp1 < 130;
+            t.Sensor2Ok = _temp2 > 0 && _temp2 < 130;
+            t.Fan1Rpm = _fan1Rpm;
+            t.Fan2Rpm = _fan2Rpm;
+            t.Fan1GoalRpm = _fan1Goal;
+            t.Fan2GoalRpm = _fan2Goal;
+            t.Fan1PwmPercent = _fan1Pwm;
+            t.Fan2PwmPercent = _fan2Pwm;
+            t.AutoRunning = _autoRun;
+            return t;
+        }
+
+        // ------------------------------------------------------------------------------------ 读温度
+        public static void PollTemperatureOnly()
+        {
+            if (_status != CoreStatus.Ready) return;
+            PollTempCore();
+        }
+
+        private static void PollTempCore()
+        {
+            _port.SetReadPhase(true);
+            try
+            {
+                try { _temp1 = _port.Read(TempAddr1); } catch { }
+                if (!SameSensor) { try { _temp2 = _port.Read(TempAddr2); } catch { } }
+                else _temp2 = _temp1;
+            }
+            finally { _port.SetReadPhase(false); }
+        }
+
+        // ------------------------------------------------------------------------------------ 读显示
+        public static void PollDisplayOnly()
+        {
+            if (_status != CoreStatus.Ready) return;
+            PollDisplayCore();
+        }
+
+        private static void PollDisplayCore()
+        {
+            _port.SetReadPhase(true);
+            try
+            {
+                try { _fan1Rpm = ReadRpm(AddrFan1RpmHi, AddrFan1RpmLo); } catch { }
+                try { _fan2Rpm = ReadRpm(AddrFan2RpmHi, AddrFan2RpmLo); } catch { }
+                try { _fan1Pwm = _port.Read(AddrFan1Pwm) * 100 / 128; } catch { }
+                try { _fan2Pwm = _port.Read(AddrFan2Pwm) * 100 / 128; } catch { }
+                try { _fan1Goal = 100 * _port.Read(AddrFan1Goal); } catch { }
+                try { _fan2Goal = 100 * _port.Read(AddrFan2Goal); } catch { }
+            }
+            finally { _port.SetReadPhase(false); }
+        }
+
+        public static void PollOnly() => PollDisplayOnly();
+
+        private static int ReadRpm(ushort hiAddr, ushort loAddr)
+        {
+            int hi = _port.Read(hiAddr);
+            int lo = _port.Read(loAddr);
+            return (hi != 0 && hi != lo) ? ((hi << 8) | lo) : lo;
+        }
+
+        // ------------------------------------------------------------------------------------ 取温来源
+        public static void SetTempSource(int mode)
+        {
+            if (mode < 0) mode = 0;
+            if (mode > 2) mode = 2;
+            _tempSource = mode;
+        }
+
+        // ------------------------------------------------------------------------------------ 调速
+        /// <summary>自动调速的一拍：10 次阶梯 + 高温档抬升。会临时把 _autoRun 置 true。</summary>
+        public static void PumpControl()
+        {
+            if (_status != CoreStatus.Ready) return;
+
+            _autoRun = true;
+            try
+            {
+                int use1 = _temp1, use2 = _temp2;
+                if (_tempSource != 0)
+                {
+                    int g = GpuTemp.ReadCelsius();
+                    if (g >= 5)
+                    {
+                        if (_tempSource == 1)
+                        {
+                            use1 = g;
+                            if (!SameSensor) use2 = g;
+                        }
+                        else
+                        {
+                            if (g > use1) use1 = g;
+                            if (!SameSensor && g > use2) use2 = g;
+                        }
+                    }
+                }
+
+                // 原 autoControl(): 自己的传感器读到 0 时借另一个传感器的温度
+                int t1 = use1 == 0 ? use2 : use1;
+                int t2 = use2 == 0 ? use1 : use2;
+
+                for (int i = 0; i < 10; i++)
+                {
+                    Step(_ch1, t1);
+                    _ch1.Index = (_ch1.Index == _ch1.Cycle) ? 0 : _ch1.Index + 1;
+                    Step(_ch2, t2);
+                    _ch2.Index = (_ch2.Index == _ch2.Cycle) ? 0 : _ch2.Index + 1;
+                }
+
+                OverrideHotBand(use1, use2);
+            }
+            finally
+            {
+                _autoRun = false;
+            }
+        }
+
+        private static void Step(Channel ch, int temp)
+        {
+            bool check = false;
+
+            if (ch.LastTemp != 0 && Math.Abs(temp - ch.LastTemp) > ch.TempDiff)
+            {
+                if (ch.RaiseCounter >= ch.SuddenCycle)
+                {
+                    check = true;
+                    ch.RaiseCounter = 0;
+                }
+                else
+                {
+                    ch.RaiseCounter++;
+                    if (ch.Index == ch.Cycle)
+                    {
+                        check = true;
+                        ch.RaiseCounter = 0;
+                    }
+                }
+            }
+            else if (ch.Index == ch.Cycle)
+            {
+                check = true;
+                ch.RaiseCounter = 0;
+            }
+
+            if (!check) return;
+
+            ch.RaiseCounter = 0;
+            int newSpeed = BandSpeed(ch, temp);
+            if (newSpeed != ch.CurrentSpeed)
+            {
+                WriteSpeed(ch, newSpeed);
+            }
+            ch.LastTemp = temp;
+        }
+
+        private static int BandSpeed(Channel ch, int temp)
+        {
+            if (temp > 95) return 50;
+            if (temp > 90) return ch.Max[1];
+            if (temp > 85) return ch.Max[2];
+            if (temp > 80) return ch.Max[3];
+            if (temp > 75) return ch.Max[4];
+            if (temp > 70) return ch.Max[5];
+            if (temp > 65) return ch.Max[6];
+            if (temp > 60) return ch.Max[7];
+            if (temp > 55) return ch.Max[8];
+            if (temp > 50) return ch.Max[9];
+            if (temp > 45) return ch.Max[10];
+            if (temp > 40) return ch.Max[11];
+            if (temp > 35) return ch.Max[12];
+            return ch.Max[13];
+        }
+
+        private static void WriteSpeed(Channel ch, int speed)
+        {
+            bool first = ReferenceEquals(ch, _ch1);
+            _port.Write(first ? AddrFan1Set : AddrFan2Set, (byte)speed);
+            ch.CurrentSpeed = speed;
+            if (first) _set1 = speed; else _set2 = speed;
+        }
+
+        /// <summary>>=95°C：不管曲线怎么填，直接给 60（6000 RPM）。GUI 每拍也会单独调一次。</summary>
+        public static void OverrideHotBand() => OverrideHotBand(_temp1, _temp2);
+
+        private static void OverrideHotBand(int t1, int t2)
+        {
+            if (t1 >= 95 && _set1 != 60)
+            {
+                _port.Write(AddrFan1Set, 60);
+                _set1 = 60;
+                _ch1.CurrentSpeed = 50;   // 让阶梯的 >95 分支（50）下次判“没变”，不再来回写
+            }
+            if (t2 >= 95 && _set2 != 60)
+            {
+                _port.Write(AddrFan2Set, 60);
+                _set2 = 60;
+                _ch2.CurrentSpeed = 50;
+            }
+        }
+
+        /// <summary>交还 EC：两个 Set_RPM 写 0，之后由 EC 自己的曲线接管。</summary>
+        public static void StopAndReleaseFans()
+        {
+            if (_status != CoreStatus.Ready) return;
+            try
+            {
+                _port.Write(AddrFan1Set, 0);
+                _port.Write(AddrFan2Set, 0);
+            }
+            catch { }
+            _set1 = 0; _set2 = 0;
+            PollDisplayOnly();
+        }
+
+        public static void Shutdown()
+        {
+            if (_status != CoreStatus.Ready) return;
+            try
+            {
+                _port.Write(AddrFan1Set, 0);
+                _port.Write(AddrFan2Set, 0);
+            }
+            catch { }
+            _port.Close();
+            _status = CoreStatus.NotInitialised;
+            _set1 = 0; _set2 = 0;
+        }
+
+        // ------------------------------------------------------------------------------------ 曲线配置
+        public static FanCurveConfig ReadConfig()
+        {
+            var c = new FanCurveConfig();
+            Array.Copy(_ch1.Max, c.F1, Bands);
+            Array.Copy(_ch2.Max, c.F2, Bands);
+            return c;
+        }
+
+        public static void ApplyConfig(FanCurveConfig c)
+        {
+            Array.Copy(c.F1, _ch1.Max, Bands);
+            Array.Copy(c.F2, _ch2.Max, Bands);
+        }
+
+        private static int NodeFromKey(string key)
+        {
+            char c = char.ToUpperInvariant(key[3]);
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'A' && c <= 'D') return 10 + (c - 'A');
+            return -1;
+        }
+
+        private static bool TryParseLeadingInt(string s, out int v)
+        {
+            v = 0;
+            if (string.IsNullOrEmpty(s)) return false;
+            int i = 0;
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\t')) i++;
+            int start = i;
+            while (i < s.Length && s[i] >= '0' && s[i] <= '9') i++;
+            if (i == start) return false;
+            return int.TryParse(s.Substring(start, i - start), out v);
+        }
+
+        /// <summary>重读 FanSetting.cfg：返回读到的项目数，-1 = 读不到文件。</summary>
+        public static int ReloadSettingCfgFromDisk()
+        {
+            if (!File.Exists(SettingPath)) return -1;
+            string[] lines;
+            try { lines = File.ReadAllLines(SettingPath); } catch { return -1; }
+
+            int applied = 0;
+            foreach (string raw in lines)
+            {
+                string t = raw.Trim();
+                if (t.Length < 4 || t[0] != '$') continue;
+                int hash = t.IndexOf('#');
+                if (hash < 0) continue;
+                if (!TryParseLeadingInt(t.Substring(hash + 1), out int v)) continue;
+
+                string key = t.Substring(0, 4);
+                char sel = char.ToUpperInvariant(key[3]);
+
+                if (key == "$9_A") { _mgf1Id = v; applied++; continue; }
+                if (key == "$9_B") { _mgf2Id = v; applied++; continue; }
+
+                bool f1 = key.StartsWith("$0_"), f2 = key.StartsWith("$2_");
+                if (!f1 && !f2) continue;
+                Channel ch = f1 ? _ch1 : _ch2;
+
+                if (sel == 'X') { ch.Cycle = v; applied++; }
+                else if (sel == 'Y') { ch.SuddenCycle = v; applied++; }
+                else if (sel == 'Z') { ch.TempDiff = v; applied++; }
+                else
+                {
+                    int node = NodeFromKey(key);
+                    if (node < 0) continue;
+                    ch.Max[node] = v;
+                    applied++;
+                }
+            }
+            return applied;
+        }
+
+        /// <summary>把内核当前的 14 档曲线写回 FanSetting.cfg（只改 $0_ / $2_ 的数字档位）。</summary>
+        public static bool WriteCurveToSettingCfg(out string err)
+        {
+            err = "";
+            try
+            {
+                if (!File.Exists(SettingPath)) { err = "找不到 FanSetting.cfg"; return false; }
+                string[] lines = File.ReadAllLines(SettingPath);
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string t = lines[i].Trim();
+                    if (t.Length < 4 || t[0] != '$') continue;
+                    string key = t.Substring(0, 4);
+                    bool f1 = key.StartsWith("$0_"), f2 = key.StartsWith("$2_");
+                    if (!f1 && !f2) continue;
+                    int node = NodeFromKey(key);
+                    if (node < 0) continue;
+                    int hash = t.IndexOf('#');
+                    if (hash < 0) continue;
+
+                    int v = f2 ? _ch2.Max[node] : _ch1.Max[node];
+                    string head = t.Substring(0, hash);
+                    string tail = t.Substring(hash + 1).Trim();
+                    int semi = tail.IndexOf(';');
+                    string after = semi >= 0 ? tail.Substring(semi) : ";";
+                    lines[i] = head + "#" + v.ToString(CultureInfo.InvariantCulture) + after;
+                }
+
+                var sb = new StringBuilder();
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    sb.Append(lines[i]);
+                    if (i + 1 < lines.Length) sb.Append("\n");
+                }
+                File.WriteAllText(SettingPath, sb.ToString(), new UTF8Encoding(true));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                err = ex.Message;
+                return false;
+            }
+        }
+    }
+}

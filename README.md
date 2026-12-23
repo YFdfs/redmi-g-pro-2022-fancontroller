@@ -1,0 +1,80 @@
+# REDMI G PRO 2022 FanController
+
+适用于 Redmi G 2022（Rembrandt / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
+性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
+
+本版内核为自行重写（不再使用任何第三方风扇控制项目的代码），仅通过 PawnIO 官方模块访问 EC / SMU。
+
+![设置页与运行诊断](docs/screenshot.png)
+
+## 下载（v1.0）
+
+到 [Releases](https://github.com/YFdfs/redmi-g-pro-2022-fancontroller/releases/latest) 下载。
+两个版本功能相同，**按需选一个，不要同时运行**：
+
+| 文件 | 说明 |
+| --- | --- |
+| `REDMI-G-PRO-2022-FanController-v1.0-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先按包内「使用说明.txt」安装服务。 |
+| `REDMI-G-PRO-2022-FanController-v1.0-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
+
+使用前需安装 [PawnIO](https://pawnio.eu) 驱动；压缩包里已带 `PawnIOLib.dll`、`LpcIO.bin`、`RyzenSMU.bin`。
+详见压缩包内的「使用说明.txt」。
+
+## 目录
+
+| 目录 | 作用 |
+| --- | --- |
+| `FanWinUI` | 界面（WinUI 3 / .NET 8）。**同一套界面源码编译出两个变体**： |
+|   | · 默认（Service）：`AssemblyName=FanUi`，通过命名管道把操作交给 `FanService` 服务； |
+|   | · `-p:Variant=Direct`（Direct）：`AssemblyName=FanUiDirect`，内嵌编译 `FanService\Kernel\*.cs` 与 `FanService\Shared\*.cs`，进程自身以管理员身份直接读写 EC/SMU；exe 清单为 `app.direct.manifest`（requireAdministrator）。 |
+| `FanService` | Windows 服务（LocalSystem）。`Kernel\` = 重写后的风扇内核（EC 端口、温度、曲线、保护、内存清理、GPU 温度），`Shared\` = Ryzen SMU / Bitland WMI / 睿频开关，`Dispatcher.cs` = 管道命令分发。 |
+| `FanHotkey` | Service的提权热键监听助手（键盘钩子挂在管理员进程里，管理员窗口在前台时也能收到快捷键）。 |
+
+## 构建（需要 .NET 8 SDK，Windows 10 19041+，x64）
+
+Service（默认）：
+
+```powershell
+cd FanWinUI
+dotnet build FanWinUI.csproj -c Release -p:Platform=x64
+# 输出：bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\FanUi.exe 等
+dotnet build ..\FanService\FanService.csproj -c Release -p:Platform=x64
+dotnet build ..\FanHotkey\FanHotkey.csproj -c Release -p:Platform=x64
+```
+
+Direct（Direct 变体）：必须单独指定 obj / bin，避免和Service共用中间文件（XAML 生成代码重名）：
+
+```powershell
+cd FanWinUI
+dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
+  -p:BaseIntermediateOutputPath=obj\direct\ -p:BaseOutputPath=bin\direct\
+# 输出：bin\direct\x64\Release\net8.0-windows10.0.19041.0\win-x64\FanUiDirect.exe 等
+```
+
+两版发布时都把主程序 exe 改名成 `REDMI G PRO 2022 FanController.exe`（apphost 内嵌的
+`FanUi.dll` / `FanUiDirect.dll` 名字不变，dll / deps.json / runtimeconfig.json 保持原名即可）。
+
+## 运行时文件
+
+发布目录需要以下运行时文件（发布包已自带；自己构建时从 `dist` 或 PawnIO 安装目录取）：
+
+- 界面运行时：`App.xbf`、`MainWindow.xbf`、`Microsoft.WinUI.dll`、`Microsoft.Windows.SDK.NET.dll`、
+  `Microsoft.WindowsAppRuntime.Bootstrap.dll`、`Microsoft.WindowsAppRuntime.Bootstrap.Net.dll`、
+  `Microsoft.InteractiveExperiences.Projection.dll`、`WinRT.Runtime.dll`、`System.Management.dll`、`app.ico`
+- PawnIO：`PawnIOLib.dll`（来自 PawnIO 安装目录 `C:\Program Files\PawnIO\PawnIOLib.dll`）、
+  `LpcIO.bin`（PawnIO 的 LpcIO 模块）、`RyzenSMU.bin`（PawnIO 官方 RyzenSMU 模块）
+- Service另有：`FanService.*`、`FanHotkey.*`、`安装服务.bat` / `install-service.ps1`、`安装热键.bat` / `install-hotkey.ps1`
+
+前置：安装 PawnIO 驱动（https://pawnio.eu）。内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块；不使用 WinIo。
+
+## 两个版本的差异
+
+- Service：GUI 普通权限运行，所有 EC/SMU/WMI 操作经命名管道 `RedmiGFanService` 交给 LocalSystem 服务；热键由 `FanHotkey`（计划任务、最高权限）监听，GUI 侧钩子仅作后备。开机自启写 HKCU Run。
+- Direct：单 exe，启动需 UAC（管理员）。开机自启可选「不弹 UAC」（计划任务 ONLOGON + Highest）或「弹 UAC」（HKCU Run）。
+- 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤。
+- 业务内核完全同一份代码（`FanService\Kernel` / `FanService\Shared`），行为一致。
+
+## 注意
+
+- 两版不要同时运行（都会去抢 EC 端口）。
+- 需要管理员权限的原因：访问 EC 端口 / SMU 的 PawnIO 内核驱动、Bitland WMI 接口（性能模式 / 显卡模式 / 按键锁）、系统服务安装。

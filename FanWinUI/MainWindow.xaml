@@ -1,0 +1,944 @@
+﻿<Window
+    x:Class="FanUi.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctl="using:FanUi.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid x:Name="RootGrid" Background="{ThemeResource WindowBg}" SizeChanged="OnRootSizeChanged">
+        <Grid.Resources>
+            <!-- 左侧导航 / 近黑底 / 直角细边卡片 / 红色分隔符 -->
+            <Style x:Key="CardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBg}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="2" />
+                <Setter Property="Padding" Value="16,12,16,14" />
+            </Style>
+            <Style x:Key="CardTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource TextMain}" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+            </Style>
+            <Style x:Key="SectionLabel" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{ThemeResource TextTitle}" />
+                <Setter Property="Margin" Value="8,10,0,4" />
+            </Style>
+            <Style x:Key="ChipToggle" TargetType="ToggleButton">
+                <Setter Property="CornerRadius" Value="3" />
+                <Setter Property="Height" Value="28" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="PillButton" TargetType="Button">
+                <Setter Property="CornerRadius" Value="3" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Padding" Value="10,0,10,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="SolidButton" TargetType="Button">
+                <Setter Property="CornerRadius" Value="3" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="10,0,10,0" />
+                <Setter Property="Background" Value="{ThemeResource AccentMain}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentMain}" />
+                <Setter Property="Foreground" Value="{ThemeResource OnAccent}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- 首页快捷入口（风扇曲线 / 功耗上限）：整块可点，左字右箭头 -->
+            <Style x:Key="ToolHeader" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="4,0,4,0" />
+                <Setter Property="Height" Value="44" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="3">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="QuickTile" TargetType="Button">
+                <Setter Property="CornerRadius" Value="3" />
+                <Setter Property="Height" Value="60" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Padding" Value="14,0,12,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorder}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- 左侧导航：整行可点、无边框、文字左对齐 -->
+            <Style x:Key="NavButton" TargetType="Button">
+                <Setter Property="Height" Value="40" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="16,0,10,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- 侧栏底部图标按钮 -->
+            <Style x:Key="IconButton" TargetType="Button">
+                <Setter Property="Width" Value="40" />
+                <Setter Property="Height" Value="40" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <!-- System Usage 里的渐变条：蓝 → 紫 → 洋红 → 红 -->
+            <LinearGradientBrush x:Key="BarGradient" StartPoint="0,0.5" EndPoint="1,0.5">
+                <GradientStop Color="#2F5BFF" Offset="0.00" />
+                <GradientStop Color="#7A46FF" Offset="0.34" />
+                <GradientStop Color="#C62CC4" Offset="0.62" />
+                <GradientStop Color="#F32050" Offset="0.84" />
+                <GradientStop Color="#FF1A2E" Offset="1.00" />
+            </LinearGradientBrush>
+            <Style x:Key="CaptionText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{ThemeResource TextDim}" />
+            </Style>
+            <!-- 面板标题：/// + 小标题 -->
+            <Style x:Key="PanelHead" TargetType="StackPanel">
+                <Setter Property="Orientation" Value="Horizontal" />
+                <Setter Property="Spacing" Value="6" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </Grid.Resources>
+
+        <!-- 整窗等比缩放 -->
+        <Grid x:Name="ScaleHost" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1" />
+            </Grid.RenderTransform>
+            <Grid x:Name="DesignRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="40" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="188" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ============ 顶部标题条（可拖动区）：品牌 / 状态 ============ -->
+                <Grid x:Name="TopBar" Grid.Row="0" Grid.ColumnSpan="2" Padding="18,0,18,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold"
+                                   Foreground="{ThemeResource AccentMain}" VerticalAlignment="Center" />
+                        <TextBlock Text="REDMI G PRO 2022" FontFamily="Bahnschrift" FontSize="15" FontWeight="Bold"
+                                   Foreground="{ThemeResource TextMain}" VerticalAlignment="Center" CharacterSpacing="30" />
+                        <TextBlock Text="FAN CONTROL" FontFamily="Bahnschrift" FontSize="9.5"
+                                   Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center"
+                                   CharacterSpacing="120" Margin="4,2,0,0" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="TxtStatus" Grid.Column="2" Text="正在初始化…" FontSize="12" FontWeight="SemiBold"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,150,0" Visibility="Collapsed"
+                               Foreground="{ThemeResource AccentMain}" />
+                    <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1" Background="{ThemeResource CardBorder}" />
+                </Grid>
+
+                <!-- ============ 左侧导航栏 ============ -->
+                <Grid Grid.Row="1" Grid.Column="0" Background="{ThemeResource SideBg}">
+                    <Border HorizontalAlignment="Right" Width="1" Background="{ThemeResource CardBorder}" />
+                    <Grid Margin="10,14,10,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0">
+                    <!-- 首页 -->
+                    <Grid Margin="0,1,0,1">
+                        <Border x:Name="NavHomeBg" CornerRadius="3" Background="{ThemeResource NavActiveBg}" Visibility="Collapsed">
+                            <Border Width="3" HorizontalAlignment="Left" Background="{ThemeResource AccentMain}" />
+                        </Border>
+                        <Button x:Name="BtnNavHome" Style="{StaticResource NavButton}" Content="首页" Click="OnNavHome" />
+                    </Grid>
+                    <!-- 硬件开关 -->
+                    <Grid Margin="0,1,0,1">
+                        <Border x:Name="NavSwitchBg" CornerRadius="3" Background="{ThemeResource NavActiveBg}" Visibility="Collapsed">
+                            <Border Width="3" HorizontalAlignment="Left" Background="{ThemeResource AccentMain}" />
+                        </Border>
+                        <Button x:Name="BtnNavSwitch" Style="{StaticResource NavButton}" Content="硬件开关" Click="OnNavSwitch" />
+                    </Grid>
+                    <!-- 设置 -->
+                    <Grid Margin="0,1,0,1">
+                        <Border x:Name="NavSettingsBg" CornerRadius="3" Background="{ThemeResource NavActiveBg}" Visibility="Collapsed">
+                            <Border Width="3" HorizontalAlignment="Left" Background="{ThemeResource AccentMain}" />
+                        </Border>
+                        <Button x:Name="BtnNavSettings" Style="{StaticResource NavButton}" Content="设置" Click="OnNavSettings" />
+                    </Grid>
+                        </StackPanel>
+                        <!-- 底部：浅色 / 深色切换（图标按钮） -->
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="2" Margin="2,0,0,10">
+                            <Button x:Name="BtnThemeToggle" Style="{StaticResource IconButton}" Click="OnToggleTheme"
+                                    ToolTipService.ToolTip="切换到浅色主题">
+                                <FontIcon x:Name="GlyphTheme" Glyph="&#xE706;" FontSize="16" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+
+                <!-- ============ 首页 Home：机型区 + System Usage + Operating Mode + 运行状态 ============ -->
+                <Grid x:Name="MainContent" Grid.Row="1" Grid.Column="1" Padding="26,6,24,18">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="首页" FontSize="26" FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
+
+                    <ScrollViewer x:Name="HomeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid x:Name="LeftStack" RowSpacing="14" ColumnSpacing="20">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 整行：系统占用 -->
+                            <Border x:Name="CardMonitor" Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource CardStyle}" Padding="18,12,18,14">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Style="{StaticResource PanelHead}">
+                                            <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AccentMain}" />
+                                            <TextBlock Text="系统占用" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- GPU / CPU 两列 -->
+                                    <Grid Grid.Row="1" Margin="0,12,0,0" ColumnSpacing="24">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- CPU -->
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Top">
+                                            <TextBlock Text="CPU" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="温度" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                                <TextBlock x:Name="TxtCpuTemp" Grid.Column="1" Text="-- °C" FontFamily="Bahnschrift" FontSize="24" FontWeight="Bold"
+                                                           HorizontalAlignment="Right" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="CpuTempCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="CpuTempCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+
+                                            <Grid Margin="0,16,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="风扇" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" />
+                                                <TextBlock x:Name="TxtFan1" Grid.Column="1" Text="--" FontFamily="Bahnschrift" FontSize="13" FontWeight="SemiBold"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="CpuFanCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="CpuFanCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+
+                                            <Grid Margin="0,16,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="封装功耗" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                                <TextBlock x:Name="TxtPower" Grid.Column="1" Text="--" FontFamily="Bahnschrift" FontSize="24" FontWeight="Bold"
+                                                           HorizontalAlignment="Right" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="CpuPwrCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="CpuPwrCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- GPU -->
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                            <TextBlock Text="GPU" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                            <Grid Margin="0,14,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="温度" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                                <TextBlock x:Name="TxtGpuTemp" Grid.Column="1" Text="-- °C" FontFamily="Bahnschrift" FontSize="24" FontWeight="Bold"
+                                                           HorizontalAlignment="Right" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="GpuTempCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="GpuTempCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+
+                                            <Grid Margin="0,18,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="风扇" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" />
+                                                <TextBlock x:Name="TxtFan2" Grid.Column="1" Text="--" FontFamily="Bahnschrift" FontSize="13" FontWeight="SemiBold"
+                                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="GpuFanCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="GpuFanCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+                                            <Grid Margin="0,16,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="功耗" Style="{StaticResource CaptionText}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                                <TextBlock x:Name="TxtGpuPower" Grid.Column="1" Text="--" FontFamily="Bahnschrift" FontSize="24" FontWeight="Bold"
+                                                           HorizontalAlignment="Right" Foreground="{ThemeResource TextMain}" />
+                                            </Grid>
+                                            <Grid Height="5" Margin="0,6,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition x:Name="GpuPwrCol0" Width="0*" />
+                                                    <ColumnDefinition x:Name="GpuPwrCol1" Width="1*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Background="{StaticResource BarGradient}" CornerRadius="2.5" />
+                                                <Border Grid.Column="1" Background="{ThemeResource TrackBg}" CornerRadius="2.5" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock x:Name="TxtPwrLimit" Grid.Row="2" Text="限制 --" Style="{StaticResource CaptionText}"
+                                               Margin="0,12,0,0" TextWrapping="Wrap" />
+                                </Grid>
+                            </Border>
+
+                        <!-- 左下：功耗上限 → 内存清理 -->
+                        <Grid Grid.Row="1" Grid.Column="0">
+                            <StackPanel VerticalAlignment="Top">
+                                <Border x:Name="CardPower" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
+                                    <StackPanel>
+                                        <StackPanel Style="{StaticResource PanelHead}">
+                                            <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AccentMain}" />
+                                            <TextBlock Text="功耗上限" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                            <TextBlock Text="持续 · 加速 · 温度墙" FontSize="11" Foreground="{ThemeResource TextTitle}" />
+                                        </StackPanel>
+
+                                                <Grid Margin="0,10,0,0" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button x:Name="BtnPwrQuiet" Grid.Column="0" Content="省电 35W" Height="40" Style="{StaticResource PillButton}" Click="OnPowerPreset" Tag="0" />
+                                                    <Button x:Name="BtnPwrBal" Grid.Column="1" Content="平衡 54W" Height="40" Style="{StaticResource PillButton}" Click="OnPowerPreset" Tag="1" />
+                                                    <Button x:Name="BtnPwrPerf" Grid.Column="2" Content="满血 80W" Height="40" Style="{StaticResource PillButton}" Click="OnPowerPreset" Tag="2" />
+                                                </Grid>
+
+                                        <Button x:Name="BtnPowerMore" Style="{StaticResource ToolHeader}" Height="34" Margin="0,6,0,0" Click="OnPowerMore">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="自定义上限" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TxtPowerMoreChevron" Grid.Column="1" Text="展开 ▾" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+
+                                        <StackPanel x:Name="PowerMoreBody" Visibility="Collapsed">
+                                            <Grid Margin="0,4,0,0">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+
+                                                <Grid RowSpacing="10">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="52" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="56" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="持续" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                                    <ctl:FlatSlider x:Name="NumSlowW" Grid.Row="0" Grid.Column="1" Minimum="15" Maximum="80" Value="54" VerticalAlignment="Center" Margin="0,0,8,0" ValueChanged="OnPwrSliderChanged" />
+                                                    <TextBlock x:Name="TxtSlowW" Grid.Row="0" Grid.Column="2" Text="54 W" FontSize="12" FontFamily="Bahnschrift"
+                                                               Foreground="{ThemeResource AccentViolet}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+
+                                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="加速" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                                    <ctl:FlatSlider x:Name="NumFastW" Grid.Row="1" Grid.Column="1" Minimum="15" Maximum="96" Value="70" VerticalAlignment="Center" Margin="0,0,8,0" ValueChanged="OnPwrSliderChanged" />
+                                                    <TextBlock x:Name="TxtFastW" Grid.Row="1" Grid.Column="2" Text="70 W" FontSize="12" FontFamily="Bahnschrift"
+                                                               Foreground="{ThemeResource AccentViolet}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+
+                                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="温度墙" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                                    <ctl:FlatSlider x:Name="NumTctlW" Grid.Row="2" Grid.Column="1" Minimum="60" Maximum="100" Value="87" VerticalAlignment="Center" Margin="0,0,8,0" ValueChanged="OnPwrSliderChanged" />
+                                                    <TextBlock x:Name="TxtTctl" Grid.Row="2" Grid.Column="2" Text="87 °C" FontSize="12" FontFamily="Bahnschrift"
+                                                               Foreground="{ThemeResource AccentViolet}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                                </Grid>
+
+                                                <Grid Grid.Row="1" Margin="0,16,0,0" ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Button x:Name="BtnPwrCustom" Grid.Column="0" Content="应用功耗上限" Height="36"
+                                                            Style="{StaticResource PillButton}" Click="OnPowerCustom" />
+                                                    <Button x:Name="BtnTctlApply" Grid.Column="1" Content="应用温度墙" Height="36" MinWidth="120"
+                                                            Style="{StaticResource PillButton}" Click="OnTctlApply" />
+                                                </Grid>
+
+                                                <TextBlock Grid.Row="2" x:Name="TxtPwrNote" Text="写入 PPT / STAPM · 自动保持并在开机时写回"
+                                                           FontSize="11" Foreground="{ThemeResource TextTitle}" Margin="0,10,0,0"
+                                                           TextWrapping="Wrap" LineHeight="15" />
+
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="CardMemClean" Margin="0,14,0,0" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
+<StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Style="{StaticResource PanelHead}">
+                                                <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AccentMain}" />
+                                                <TextBlock Text="内存清理" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="TxtMemLast" Grid.Column="1" Text="上次清理：尚未执行" FontSize="11"
+                                                       Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid Margin="0,9,0,0" ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="TxtMemUsage" Grid.Column="0" Text="内存 --" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{ThemeResource TextMain}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <Button x:Name="BtnMemClean" Grid.Column="1" Content="立即清理内存" Height="40" MinWidth="112" Style="{StaticResource PillButton}" Click="OnMemClean" />
+                                        </Grid>
+
+                                        <Grid x:Name="MemBarHost" Height="6" Margin="0,8,0,4">
+                                            <Border Background="{ThemeResource TrackBg}" CornerRadius="3" />
+                                            <Border x:Name="MemBarClip" HorizontalAlignment="Left" Width="0" CornerRadius="3">
+                                                <Border x:Name="MemBarFill" Background="{StaticResource BarGradient}" CornerRadius="3" />
+                                            </Border>
+                                        </Grid>
+
+                                        <Button x:Name="BtnMemMore" Style="{StaticResource ToolHeader}" Height="34" Click="OnMemMore">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="清理选项" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TxtMemMoreChevron" Grid.Column="1" Text="展开 ▾" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+
+                                        <StackPanel x:Name="MemMoreBody" Visibility="Collapsed" Margin="0,8,0,0">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ToggleButton x:Name="ChkStandby" Grid.Column="0" Content="备用列表" Height="34" CornerRadius="3" FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch" MinWidth="0" IsChecked="True"  Style="{StaticResource ChipToggle}"/>
+                                            <ToggleButton x:Name="ChkWs" Grid.Column="1" Content="工作集" Height="34" CornerRadius="3" FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch" MinWidth="0" IsChecked="True"  Style="{StaticResource ChipToggle}"/>
+                                            <ToggleButton x:Name="ChkCache" Grid.Column="2" Content="文件缓存" Height="34" CornerRadius="3" FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch" MinWidth="0" IsChecked="True"  Style="{StaticResource ChipToggle}"/>
+                                            <ToggleButton x:Name="ChkModified" Grid.Column="3" Content="修改页" Height="34" CornerRadius="3" FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch" MinWidth="0" IsChecked="False"  Style="{StaticResource ChipToggle}"/>
+                                        </Grid>
+
+                                        <Grid Margin="0,10,0,0" ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ToggleSwitch x:Name="SwAutoClean" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Margin="0,0,2,0" Toggled="OnAutoCleanToggled" />
+                                            <ctl:FlatSlider x:Name="NumMemThreshold" Grid.Column="1" Minimum="50" Maximum="99" Value="90"
+                                                    VerticalAlignment="Center" MinWidth="0" Margin="2,0,6,0" ValueChanged="OnMemThresholdChanged" />
+                                            <TextBlock x:Name="TxtMemThreshold" Grid.Column="2" Text="90% 时自动清理" Style="{StaticResource CaptionText}"
+                                                       VerticalAlignment="Center" Margin="4,0,0,0" />
+                                        </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 右下：性能模式 → 风扇模式 -->
+                        <Grid Grid.Row="1" Grid.Column="1">
+                            <StackPanel VerticalAlignment="Top">
+                            <Border MinHeight="135" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Style="{StaticResource PanelHead}">
+                                            <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AccentMain}" />
+                                            <TextBlock Text="性能模式" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,10,0,0" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Button x:Name="BtnPm0" Grid.Column="0" Style="{StaticResource PillButton}" Height="72" Click="OnPerfMode" Tag="0">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
+                                                <TextBlock Text="静谧" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextMain}" />
+                                                <TextBlock Text="SILENT" FontFamily="Bahnschrift" FontSize="9" CharacterSpacing="100" HorizontalAlignment="Center" Foreground="{ThemeResource TextTitle}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnPm1" Grid.Column="1" Style="{StaticResource PillButton}" Height="72" Click="OnPerfMode" Tag="1">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
+                                                <TextBlock Text="均衡" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextMain}" />
+                                                <TextBlock Text="BALANCED" FontFamily="Bahnschrift" FontSize="9" CharacterSpacing="100" HorizontalAlignment="Center" Foreground="{ThemeResource TextTitle}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnPm2" Grid.Column="2" Style="{StaticResource PillButton}" Height="72" Click="OnPerfMode" Tag="2">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
+                                                <TextBlock Text="极速" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextMain}" />
+                                                <TextBlock Text="PERFORMANCE" FontFamily="Bahnschrift" FontSize="9" CharacterSpacing="100" HorizontalAlignment="Center" Foreground="{ThemeResource TextTitle}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button x:Name="BtnPm3" Grid.Column="3" Style="{StaticResource PillButton}" Height="72" Click="OnPerfMode" Tag="3">
+                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="3">
+                                                <TextBlock Text="狂派" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextMain}" />
+                                                <TextBlock Text="EXTREME" FontFamily="Bahnschrift" FontSize="9" CharacterSpacing="100" HorizontalAlignment="Center" Foreground="{ThemeResource TextTitle}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CardTools" MinHeight="145" Margin="0,14,0,0" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Style="{StaticResource PanelHead}">
+                                            <TextBlock Text="///" FontFamily="Bahnschrift" FontSize="13" FontWeight="Bold" Foreground="{ThemeResource AccentMain}" />
+                                            <TextBlock Text="风扇模式" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,10,0,0" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="BtnQuiet" Grid.Column="0" Content="安静" Style="{StaticResource PillButton}" Height="36" FontSize="12.5" Padding="0" HorizontalAlignment="Stretch" Click="OnFanPreset" Tag="0" />
+                                        <Button x:Name="BtnPerf" Grid.Column="1" Content="性能" Style="{StaticResource PillButton}" Height="36" FontSize="12.5" Padding="0" HorizontalAlignment="Stretch" Click="OnFanPreset" Tag="1" />
+                                        <Button x:Name="BtnCustom" Grid.Column="2" Content="自定义" Style="{StaticResource PillButton}" Height="36" FontSize="12.5" Padding="0" HorizontalAlignment="Stretch" Click="OnFanPreset" Tag="2" />
+                                    </Grid>
+
+                                    <Button x:Name="BtnCurveHead" Style="{StaticResource ToolHeader}" Height="34" Margin="0,6,0,0" Click="OnToolHeader" Tag="curve">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="曲线设定" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="TxtCurveChevron" Grid.Column="1" Text="展开 ▾" FontSize="11.5" Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <StackPanel x:Name="CurveBody" Visibility="Collapsed" Margin="0,4,0,0">
+                                        <Grid x:Name="CurvePageHost">
+                                            <Border x:Name="CurveCard" Padding="0,4,0,6" VerticalAlignment="Top">
+                                                <Grid>
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="*" />
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+
+                                                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
+                                                        <TextBlock Text="拖动圆点改转速 · 一条曲线管两个风扇" FontSize="11.5"
+                                                                   Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+
+                                                    <ctl:CurveEditor x:Name="Curve" Grid.Row="1" MinHeight="280" />
+
+                                                    <TextBlock x:Name="TxtCurveHint" Grid.Row="2" Margin="2,8,2,2" FontSize="11.5" LineHeight="18"
+                                                               Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
+                                                               Text="纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。&#10;最右的 95°C 点由核心固定 5000 RPM（灰色虚线，不可拖）。&#10;改完曲线，点【应用曲线】才生效。" />
+
+                                                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
+                                                        <Button x:Name="BtnApply" Content="应用曲线" Height="34" MinWidth="118"
+                                                                Style="{StaticResource SolidButton}" Click="OnApplyCurve" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ============ 硬件开关页 ============ -->
+                <Grid x:Name="SwitchPage" Grid.Row="1" Grid.Column="1" Padding="26,6,24,18" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="硬件开关" FontSize="26" FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
+
+                    <Border x:Name="CardSwitch" Grid.Row="1" Style="{StaticResource CardStyle}" MaxWidth="900"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Top" Padding="18,14,18,14">
+                        <StackPanel>
+                            <TextBlock Text="按键锁" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ToggleButton x:Name="ChkTouchpad" Grid.Column="0" Content="触控板锁" Height="36" CornerRadius="3"
+                                              FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch"
+                                              MinWidth="0" Style="{StaticResource ChipToggle}" Click="OnKeyLock" Tag="0" />
+                                <ToggleButton x:Name="ChkWinKey" Grid.Column="1" Content="Win 键锁" Height="36" CornerRadius="3"
+                                              FontSize="12" Padding="0" HorizontalContentAlignment="Center" HorizontalAlignment="Stretch"
+                                              MinWidth="0" Style="{StaticResource ChipToggle}" Click="OnKeyLock" Tag="2" />
+                            </Grid>
+
+                            <TextBlock Text="快捷键" Style="{StaticResource SectionLabel}" Margin="0,16,0,6" />
+                            <Grid ColumnSpacing="8" RowSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="88" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="触控板锁" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtHotkey" Grid.Row="0" Grid.Column="1" Text="未设置" FontSize="13" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Foreground="{ThemeResource AccentMain}" />
+                                <Button x:Name="BtnHotkeyRecord" Grid.Row="0" Grid.Column="2" Content="录入" Height="30" MinWidth="72" FontSize="11.5"
+                                        Style="{StaticResource PillButton}" Click="OnHotkeyRecord" Tag="0" />
+                                <Button x:Name="BtnHotkeyClear" Grid.Row="0" Grid.Column="3" Content="清除" Height="30" MinWidth="56" FontSize="11.5"
+                                        Style="{StaticResource PillButton}" Click="OnHotkeyClear" Tag="0" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Win 键锁" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtHotkeyWin" Grid.Row="1" Grid.Column="1" Text="未设置" FontSize="13" FontWeight="SemiBold"
+                                           VerticalAlignment="Center" Foreground="{ThemeResource AccentMain}" />
+                                <Button x:Name="BtnHotkeyRecordWin" Grid.Row="1" Grid.Column="2" Content="录入" Height="30" MinWidth="72" FontSize="11.5"
+                                        Style="{StaticResource PillButton}" Click="OnHotkeyRecord" Tag="2" />
+                                <Button x:Name="BtnHotkeyClearWin" Grid.Row="1" Grid.Column="3" Content="清除" Height="30" MinWidth="56" FontSize="11.5"
+                                        Style="{StaticResource PillButton}" Click="OnHotkeyClear" Tag="2" />
+                            </Grid>
+                            <TextBlock x:Name="TxtHotkeyHint" Margin="0,6,0,0" FontSize="11" LineHeight="15" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource TextTitle}"
+                                       Text="怎么设：点这一行右边的「录入」，然后按住 Ctrl、Alt、Shift 或 Win 中任意一个（也可以同时按住几个）不放，再按一下你想用的键。&#10;例：按住 Ctrl 和 Alt 不放，再按 L，就记作 Ctrl + Alt + L。&#10;设好后按同一组合键，就能开关这一项。" />
+
+                            <TextBlock Text="CPU 睿频" Style="{StaticResource SectionLabel}" Margin="0,16,0,6" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ToggleSwitch x:Name="SwTurbo" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Toggled="OnTurboToggled" />
+                                <TextBlock x:Name="TxtTurbo" Grid.Column="1" Text="CPU 睿频" Style="{StaticResource CaptionText}"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock Text="显卡模式" Style="{StaticResource SectionLabel}" Margin="0,16,0,6" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="BtnGpu0" Grid.Column="0" Content="混合模式" Style="{StaticResource PillButton}"
+                                        Height="36" Click="OnGpuMode" Tag="0" />
+                                <Button x:Name="BtnGpu1" Grid.Column="1" Content="独显直连" Style="{StaticResource PillButton}"
+                                        Height="36" Click="OnGpuMode" Tag="1" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- ============ 设置页 ============ -->
+                <Grid x:Name="SettingsPage" Grid.Row="1" Grid.Column="1" Padding="26,6,24,18" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="设置" FontSize="26" FontWeight="SemiBold"
+                               Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
+
+                    <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Margin="0,0,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="10">
+
+                            <!-- 运行 -->
+                            <TextBlock Text="运行" Style="{StaticResource CardTitle}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock Text="开机自启动" Style="{StaticResource CaptionText}" />
+                                    <TextBlock x:Name="TxtBootSub" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
+                                               Margin="0,2,0,0" Text="登录后自动在托盘启动" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="SwSetBoot" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                              HorizontalAlignment="Right" VerticalAlignment="Center" Toggled="OnSetBootToggled" />
+                            </Grid>
+                            <!-- Direct才有：开机启动时「弹 UAC」还是「计划任务静默（不弹 UAC）」 -->
+                            <StackPanel x:Name="BootModePanel" Visibility="Collapsed" Spacing="4" Margin="0,10,0,0">
+                                <TextBlock Text="启动方式（Direct 专用）" Style="{StaticResource CaptionText}" />
+                                <RadioButton x:Name="RbBootUac" GroupName="BootMode" Checked="OnBootModeChecked" MinWidth="0" Margin="0,4,0,0">
+                                    <TextBlock Text="弹 UAC — 注册表 Run 启动，登录后要点一下「是」" FontSize="12" TextWrapping="Wrap" />
+                                </RadioButton>
+                                <RadioButton x:Name="RbBootNoUac" GroupName="BootMode" Checked="OnBootModeChecked" MinWidth="0">
+                                    <TextBlock Text="不弹 UAC — 计划任务以最高权限静默启动（推荐）" FontSize="12" TextWrapping="Wrap" />
+                                </RadioButton>
+                            </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
+
+                            <!-- 其他 -->
+                            <TextBlock Text="其他" Style="{StaticResource CardTitle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnReloadCfg" />
+                                <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnExit" />
+                            </StackPanel>
+
+                            <!-- 安装 / 卸载后台服务（只有Service显示；点了才弹 UAC） -->
+                            <StackPanel x:Name="SvcPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
+                                <Button x:Name="BtnSvcInstall" Content="安装服务" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnInstallService" />
+                                <Button x:Name="BtnSvcUninstall" Content="卸载服务" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnUninstallService" />
+                                <TextBlock x:Name="TxtSvcState" VerticalAlignment="Center" FontSize="11"
+                                           Foreground="{ThemeResource TextTitle}" Text="后台服务" />
+                            </StackPanel>
+                            <TextBlock x:Name="TxtSvcMsg" Visibility="Collapsed" FontSize="11.5" Foreground="{ThemeResource TextTitle}"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
+
+                            <!-- 诊断 -->
+                            <TextBlock Text="诊断" Style="{StaticResource CardTitle}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock Text="运行诊断" Style="{StaticResource CaptionText}" />
+                                    <TextBlock x:Name="TxtDiagDesc" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
+                                               Margin="0,2,0,0" Text="检查驱动、风扇内核、后台服务，并给出解决办法" />
+                                </StackPanel>
+                                <Button x:Name="BtnDiag" Grid.Column="1" Content="开始诊断" Height="32" MinWidth="96"
+                                        Style="{StaticResource PillButton}" Click="OnRunDiag" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18"
+                                       Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                       Margin="0,8,0,0" />
+                            <Button x:Name="BtnDiagCopy" Visibility="Collapsed" Content="复制诊断结果" Height="30" MinWidth="120"
+                                    Style="{StaticResource PillButton}" Click="OnCopyDiag" Margin="0,6,0,0" HorizontalAlignment="Left" />
+
+                            <!-- 代码仍在引用、界面上不再显示的旧控件 -->
+                            <StackPanel Visibility="Collapsed">
+                                <TextBlock x:Name="TxtSetAuto" Text="--" />
+                                <ToggleSwitch x:Name="SwSetReload" OnContent="" OffContent="" Toggled="OnSetReloadToggled" />
+                                <ctl:FlatSlider x:Name="NumSetPoll" Minimum="2" Maximum="10" Value="5" ValueChanged="OnSetPollChanged" />
+                                <TextBlock x:Name="TxtSetPoll" Text="5 秒" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
