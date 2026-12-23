@@ -1,6 +1,4 @@
-<img width="844" height="623" alt="image" src="https://github.com/user-attachments/assets/b40428b3-6798-43b1-9a62-c6b3baca706f" /># REDMI G PRO 2022 FanController
-
-让ai写了个比官方控制台好用的东西，应该不会有什么太大的问题
+#让ai写了个比官方控制台好用的东西，应该不会有什么太大的问题
 
 仅在Redmi G PRO 2022 锐龙版上通过测试，其他型号未知
 
