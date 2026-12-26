@@ -702,7 +702,7 @@ namespace FanService.Kernel
             PollTempCore(); PollDisplayCore();
             var t = GetTelemetry();
             sb.AppendLine("校准后读数：CPU " + t.CpuTemp + "°C · GPU " + t.GpuTemp + "°C · 风扇1 " + t.Fan1Rpm + "（目标 " + t.Fan1GoalRpm + "）· 风扇2 " + t.Fan2Rpm + "（目标 " + t.Fan2GoalRpm + "）RPM");
-            sb.AppendLine("耗时 " + (sw.ElapsedMilliseconds / 1000.0).ToString("F1", CultureInfo.InvariantCulture) + " 秒。删掉程序目录的 ec-map.txt 再重启程序就会重新自动校准。");
+            sb.AppendLine("耗时 " + (sw.ElapsedMilliseconds / 1000.0).ToString("F1", CultureInfo.InvariantCulture) + " 秒。");
             return sb.ToString();
         }
 

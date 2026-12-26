@@ -2319,6 +2319,16 @@ namespace FanUi
             catch (Exception ex) { SetStatus("复制失败：" + ex.Message, true); }
         }
 
+        private void OnClearDiag(object sender, RoutedEventArgs e)
+        {
+            if (_diagRunning || _ecCalibrating) return;
+            TxtDiag.Text = "";
+            TxtDiag.Visibility = Visibility.Collapsed;
+            BtnDiagCopy.Visibility = Visibility.Collapsed;
+            BtnDiag.Content = "开始诊断";
+            SetStatus("已清空诊断结果", false);
+        }
+
         private void OnSetReloadToggled(object sender, RoutedEventArgs e)
         {
             if (_loadingSet) return;
@@ -3142,7 +3152,7 @@ namespace FanUi
         {
             foreach (var b in new Button[] { BtnQuiet, BtnPerf, BtnCustom, BtnReloadCfg, BtnExit, BtnSvcInstall, BtnSvcUninstall,
                 BtnPwrQuiet, BtnPwrBal, BtnPwrPerf, BtnThemeToggle, BtnHotkeyRecord, BtnHotkeyClear,
-                BtnDiag, BtnDiagCopy })
+                BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear })
                 PaintButton(b, _cOutline, HovOutline, PrsOutline);
 
             // 「立即清理内存」固定用选中档的配色：浅红底 + 红字 + 红边（与风扇模式的选中按钮一致）

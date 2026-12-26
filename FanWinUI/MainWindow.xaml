@@ -885,23 +885,14 @@
 
                             <!-- 其他 -->
                             <TextBlock Text="其他" Style="{StaticResource CardTitle}" />
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
-                                    <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
-                                            Style="{StaticResource PillButton}" Click="OnReloadCfg" />
-                                    <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
-                                            Style="{StaticResource PillButton}" Click="OnExit" />
-                                    <Button x:Name="BtnEcCal" Content="EC 自动校准" Height="32" MinWidth="100"
-                                            Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11"
-                                           Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
-                                           Text="EC 自动校准：用 BIOS WMI 的读数当标尺，只读扫描 EC 地址（读数一直为 0、目标转速离谱时点它，约 10–30 秒）。" />
-                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnReloadCfg" />
+                                <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnExit" />
+                                <Button x:Name="BtnEcCal" Content="EC 自动校准" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
+                            </StackPanel>
 
                             <!-- 安装 / 卸载后台服务（只有Service显示；点了才弹 UAC） -->
                             <StackPanel x:Name="SvcPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
@@ -929,8 +920,12 @@
                                     <TextBlock x:Name="TxtDiagDesc" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
                                                Margin="0,2,0,0" Text="检查驱动、风扇内核、后台服务，并给出解决办法" />
                                 </StackPanel>
-                                <Button x:Name="BtnDiag" Grid.Column="1" Content="开始诊断" Height="32" MinWidth="96"
-                                        Style="{StaticResource PillButton}" Click="OnRunDiag" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <Button x:Name="BtnDiagClear" Content="清空诊断" Height="32" MinWidth="96"
+                                            Style="{StaticResource PillButton}" Click="OnClearDiag" />
+                                    <Button x:Name="BtnDiag" Content="开始诊断" Height="32" MinWidth="96"
+                                            Style="{StaticResource PillButton}" Click="OnRunDiag" />
+                                </StackPanel>
                             </Grid>
                             <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18"
                                        Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
