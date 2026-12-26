@@ -98,6 +98,16 @@ namespace FanService.Kernel
         /// <summary>最近一次 EC 自动校准的输出（诊断用）。</summary>
         public static string CalibrationLog => _calLog;
 
+        /// <summary>诊断用：当前 EC 校准映射（来自 ec-map.txt / 自动校准的结果）。</summary>
+        public static string EcMapSummary
+        {
+            get
+            {
+                if (!Calibrated) return "未校准（没有 ec-map.txt）";
+                return "temp1=0x" + _calTemp1.ToString("X4") + " · temp2=0x" + _calTemp2.ToString("X4") + " · fanbase=0x" + _calFanBase.ToString("X4");
+            }
+        }
+
         // ------------------------------------------------------------------------------------ 状态
         public static CoreStatus Status => _status;
 

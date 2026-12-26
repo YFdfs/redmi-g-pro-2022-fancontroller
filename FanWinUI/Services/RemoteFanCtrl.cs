@@ -111,6 +111,8 @@ namespace FanCtrl
         }
 
         public static string AutoCalibrateEc() => (string)FanPipe.Call("core.calibrateEc") ?? "";
+
+        public static string EcMapSummary => (string)FanPipe.Call("core.ecMap") ?? "";
     }
 
     public static class MemClean

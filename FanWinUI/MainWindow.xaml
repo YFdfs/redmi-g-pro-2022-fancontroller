@@ -885,12 +885,23 @@
 
                             <!-- 其他 -->
                             <TextBlock Text="其他" Style="{StaticResource CardTitle}" />
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnReloadCfg" />
-                                <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnExit" />
-                            </StackPanel>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+                                    <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
+                                            Style="{StaticResource PillButton}" Click="OnReloadCfg" />
+                                    <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
+                                            Style="{StaticResource PillButton}" Click="OnExit" />
+                                    <Button x:Name="BtnEcCal" Content="EC 自动校准" Height="32" MinWidth="100"
+                                            Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="11"
+                                           Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
+                                           Text="EC 自动校准：用 BIOS WMI 的读数当标尺，只读扫描 EC 地址（读数一直为 0、目标转速离谱时点它，约 10–30 秒）。" />
+                            </Grid>
 
                             <!-- 安装 / 卸载后台服务（只有Service显示；点了才弹 UAC） -->
                             <StackPanel x:Name="SvcPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
@@ -926,11 +937,6 @@
                                        Margin="0,8,0,0" />
                             <Button x:Name="BtnDiagCopy" Visibility="Collapsed" Content="复制诊断结果" Height="30" MinWidth="120"
                                     Style="{StaticResource PillButton}" Click="OnCopyDiag" Margin="0,6,0,0" HorizontalAlignment="Left" />
-                            <Button x:Name="BtnEcCal" Content="EC 自动校准" Height="30" MinWidth="120"
-                                    Style="{StaticResource PillButton}" Click="OnEcCalibrate" Margin="0,6,0,0" HorizontalAlignment="Left" />
-                            <TextBlock FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="EC 自动校准：用 BIOS WMI 的读数当标尺，只读扫描 EC 地址（读数一直为 0、目标转速离谱时点它，约 10–30 秒）。" />
-
                             <!-- 代码仍在引用、界面上不再显示的旧控件 -->
                             <StackPanel Visibility="Collapsed">
                                 <TextBlock x:Name="TxtSetAuto" Text="--" />

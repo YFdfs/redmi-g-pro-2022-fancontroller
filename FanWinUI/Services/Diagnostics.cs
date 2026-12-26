@@ -27,6 +27,7 @@ namespace FanUi.Services
 #endif
             sb.AppendLine("REDMI G PRO 2022 FanController v" + ver + " · " + modeName);
             sb.AppendLine("时间：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            AppendSystemInfo(sb);
 
             // ---------- 权限 ----------
             bool admin = IsAdmin();
@@ -176,6 +177,83 @@ namespace FanUi.Services
             }
 
             return sb.ToString();
+        }
+
+        /// <summary>机型 / BIOS / EC 固件 / Windows / 显卡驱动 / PawnIO / EC 映射 —— 方便判断兼容性问题。</summary>
+        private static void AppendSystemInfo(StringBuilder sb)
+        {
+            try
+            {
+                var cs = WmiRow("Win32_ComputerSystem", "Manufacturer", "Model", "SystemFamily");
+                var bb = WmiRow("Win32_BaseBoard", "Manufacturer", "Product");
+                if (cs != null)
+                {
+                    string line = "机型：" + (cs[0] + " " + cs[1]).Trim();
+                    if (!string.IsNullOrEmpty(cs[2])) line += "（" + cs[2] + "）";
+                    if (bb != null && bb[1] != "") line += " · 主板 " + bb[0] + " " + bb[1];
+                    sb.AppendLine(line.Trim());
+                }
+                var bios = WmiRow("Win32_BIOS", "SMBIOSBIOSVersion", "ReleaseDate", "EmbeddedControllerMajorVersion", "EmbeddedControllerMinorVersion");
+                if (bios != null)
+                {
+                    string date = "";
+                    try { date = System.Management.ManagementDateTimeConverter.ToDateTime(bios[1]).ToString("yyyy-MM-dd"); } catch { }
+                    sb.AppendLine("BIOS：" + bios[0] + (date == "" ? "" : "（" + date + "）"));
+                    int maj = 0, min = 0;
+                    int.TryParse(bios[2], out maj);
+                    int.TryParse(bios[3], out min);
+                    sb.AppendLine(maj > 0 ? "EC 固件：" + maj + "." + min : "EC 固件：BIOS 未上报");
+                }
+                var os = WmiRow("Win32_OperatingSystem", "Caption", "Version", "OSArchitecture");
+                if (os != null) sb.AppendLine("Windows：" + os[0] + " · " + os[1] + " · " + os[2]);
+                try
+                {
+                    using (var s = new System.Management.ManagementObjectSearcher("SELECT Name, DriverVersion FROM Win32_VideoController"))
+                    using (var c = s.Get())
+                    {
+                        var parts = new List<string>();
+                        foreach (System.Management.ManagementObject o in c)
+                            using (o) parts.Add((Convert.ToString(o["Name"]) + " " + Convert.ToString(o["DriverVersion"])).Trim());
+                        if (parts.Count > 0) sb.AppendLine("显卡驱动：" + string.Join(" · ", parts));
+                    }
+                }
+                catch { }
+                try
+                {
+                    string pf = @"C:\Program Files\PawnIO\PawnIOLib.dll";
+                    if (File.Exists(pf))
+                    {
+                        var fv = FileVersionInfo.GetVersionInfo(pf).FileVersion;
+                        if (!string.IsNullOrEmpty(fv)) sb.AppendLine("PawnIO：" + fv);
+                    }
+                }
+                catch { }
+                try { sb.AppendLine("EC 映射：" + FanCtrl.Core.EcMapSummary); } catch { }
+            }
+            catch { }
+        }
+
+        /// <summary>WMI 单行查询：取第一行的几个属性；失败返回 null。</summary>
+        private static string[] WmiRow(string cls, params string[] props)
+        {
+            try
+            {
+                using (var s = new System.Management.ManagementObjectSearcher("SELECT " + string.Join(", ", props) + " FROM " + cls))
+                using (var c = s.Get())
+                {
+                    foreach (System.Management.ManagementObject o in c)
+                    {
+                        using (o)
+                        {
+                            var vals = new string[props.Length];
+                            for (int i = 0; i < props.Length; i++) vals[i] = Convert.ToString(o[props[i]]) ?? "";
+                            return vals;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
 #if DIRECT

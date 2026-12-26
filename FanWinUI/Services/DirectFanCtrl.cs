@@ -85,6 +85,8 @@ namespace FanCtrl
         }
 
         public static string AutoCalibrateEc() { lock (Gate) return FanService.Kernel.FanCore.AutoCalibrateEc(); }
+
+        public static string EcMapSummary { get { lock (Gate) return FanService.Kernel.FanCore.EcMapSummary; } }
     }
 
     public static class MemClean
