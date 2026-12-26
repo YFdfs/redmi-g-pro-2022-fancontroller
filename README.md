@@ -51,9 +51,6 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 # 输出：bin\direct\x64\Release\net8.0-windows10.0.19041.0\win-x64\FanUiDirect.exe 等
 ```
 
-两版发布时都把主程序 exe 改名成 `REDMI G PRO 2022 FanController.exe`（apphost 内嵌的
-`FanUi.dll` / `FanUiDirect.dll` 名字不变，dll / deps.json / runtimeconfig.json 保持原名即可）。
-
 ## 运行时文件
 
 发布目录需要以下运行时文件（发布包已自带；自己构建时从 `dist` 或 PawnIO 安装目录取）：
