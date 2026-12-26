@@ -15,7 +15,7 @@ v1.1 起，EC 里「温度 / 风扇转速」的地址不再写死在程序里。
 **只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
 数值对得上的地址就写入 `ec-map.txt`，立刻生效，以后启动继续用。
 如果「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或温度 0°C、
-风扇转速为0或过于离谱，可在设置页诊断区下方点「EC 自动校准」重新扫描；
+风扇转速为0或过于离谱，可在设置页「其他」里点「EC 自动校准」重新扫描；
 或者删掉 `ec-map.txt` 后重启程序，它会重新自动校准。
 
 ## 下载
@@ -79,7 +79,7 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 
 - Service：GUI 普通权限运行，所有 EC/SMU/WMI 操作经命名管道 `RedmiGFanService` 交给 LocalSystem 服务；热键由 `FanHotkey`（计划任务、最高权限）监听，GUI 侧钩子仅作后备。开机自启写 HKCU Run。
 - Direct：单 exe，启动需 UAC（管理员）。开机自启可选「不弹 UAC」（计划任务 ONLOGON + Highest）或「弹 UAC」（HKCU Run）。
-- 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤。
+- 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤；诊断报告会带上机型 / 主板、BIOS 版本、EC 固件版本、Windows 版本、显卡驱动、PawnIO 版本和当前 EC 映射，旁边有「清空诊断」按钮。
 - 业务内核完全同一份代码（`FanService\Kernel` / `FanService\Shared`），行为一致。
 
 ## 更新
@@ -88,6 +88,9 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 
 - EC 温度 / 风扇转速地址不再写死：首次启动会自动用 BIOS WMI 的读数当标尺，只读扫描 EC，把校准结果写进程序目录的 `ec-map.txt`。
 - 设置页新增「EC 自动校准」按钮（手动重校）；诊断会提示 EC 链路是否已校准。
+- 设置页「其他」区新增「EC 自动校准」按钮；诊断区新增「清空诊断」按钮。
+- 诊断信息更详细：机型 / 主板、BIOS 版本、EC 固件版本、Windows 版本、显卡驱动、PawnIO 版本、EC 映射。
+- 修复「EC 自动校准」按钮悬停 / 按下没有反馈的问题。
 - 解决「EC 通了但读不到温度」「目标转速为0或过于离谱」之类的异常读数。
 
 **v1.0**
