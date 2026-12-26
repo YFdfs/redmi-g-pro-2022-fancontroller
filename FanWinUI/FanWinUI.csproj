@@ -4,7 +4,7 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FanUi</RootNamespace>
-    <Version>1.0</Version>
+    <Version>1.1</Version>
     <ApplicationManifest Condition="'$(Variant)' != 'Direct'">app.manifest</ApplicationManifest>
     <ApplicationManifest Condition="'$(Variant)' == 'Direct'">app.direct.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
