@@ -62,7 +62,8 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
   `LpcIO.bin`（PawnIO 的 LpcIO 模块）、`RyzenSMU.bin`（PawnIO 官方 RyzenSMU 模块）
 - Service另有：`FanService.*`、`FanHotkey.*`、`安装服务.bat` / `install-service.ps1`、`安装热键.bat` / `install-hotkey.ps1`
 
-前置：安装 PawnIO 驱动（https://pawnio.eu）。内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块。
+前置：安装 PawnIO 驱动（https://pawnio.eu）
+内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块。
 
 ## 两个版本的差异
 
