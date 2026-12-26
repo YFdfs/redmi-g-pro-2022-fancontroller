@@ -8,15 +8,15 @@
 
 ![首页（主界面）](docs/screenshot.png)
 
-## 下载（v1.0）
+## 下载（v1.1）
 
 到 [Releases](https://github.com/YFdfs/redmi-g-pro-2022-fancontroller/releases/latest) 下载。
 两个版本功能相同，**按需选一个，不要同时运行**：
 
 | 文件 | 说明 |
 | --- | --- |
-| `REDMI-G-PRO-2022-FanController-v1.0-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先按包内「使用说明.txt」安装服务。 |
-| `REDMI-G-PRO-2022-FanController-v1.0-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
+| `REDMI-G-PRO-2022-FanController-v1.1-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先按包内「使用说明.txt」安装服务。 |
+| `REDMI-G-PRO-2022-FanController-v1.1-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
 
 使用前需先安装 [PawnIO](https://pawnio.eu) 驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
 
@@ -71,13 +71,27 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 - 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤。
 - 业务内核完全同一份代码（`FanService\Kernel` / `FanService\Shared`），行为一致。
 
+## 更新
+
+**v1.1**
+
+- EC 温度 / 风扇转速地址不再写死：首次启动会自动用 BIOS WMI 的读数当标尺，只读扫描 EC，把校准结果写进程序目录的 `ec-map.txt`。
+- 设置页新增「EC 自动校准」按钮（手动重校）；诊断会提示 EC 链路是否已校准。
+- 解决「EC 通了但读不到温度」「目标转速 13200 RPM」之类的异常读数。
+
+**v1.0**
+
+- 首个版本。
+
 ## EC 读数异常时：「EC 自动校准」
 
-如果设置页「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或转速 / 目标转速离谱（例如目标 13200 RPM），
-说明这台机器的 EC 地址表和默认那张不一样。设置页诊断区下方有「EC 自动校准」按钮：
-它用 BIOS WMI（功能 9）的读数当标尺，**只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
-数值对得上的地址就写入程序目录的 `ec-map.txt`，立刻生效，下次启动继续用。找不到也会明确写出。
-要恢复默认地址：删掉 `ec-map.txt` 后重启程序。
+v1.1 起，EC 里「温度 / 风扇转速」的地址不再写死在程序里。
+首次启动（程序目录没有 `ec-map.txt` 时）会自动用 BIOS WMI（功能 9）的读数当标尺，
+**只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
+数值对得上的地址就写入 `ec-map.txt`，立刻生效，以后启动继续用。
+如果「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或温度 0°C、
+目标转速离谱（例如 13200 RPM），可在设置页诊断区下方点「EC 自动校准」重新扫描；
+或者删掉 `ec-map.txt` 后重启程序，它会重新自动校准。
 
 ## 注意
 
