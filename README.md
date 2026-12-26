@@ -8,6 +8,16 @@
 
 ![首页（主界面）](docs/screenshot.png)
 
+## EC 读数异常时：「EC 自动校准」
+
+v1.1 起，EC 里「温度 / 风扇转速」的地址不再写死在程序里。
+首次启动（程序目录没有 `ec-map.txt` 时）会自动用 BIOS WMI（功能 9）的读数当标尺，
+**只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
+数值对得上的地址就写入 `ec-map.txt`，立刻生效，以后启动继续用。
+如果「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或温度 0°C、
+目标转速离谱（例如 10000 RPM），可在设置页诊断区下方点「EC 自动校准」重新扫描；
+或者删掉 `ec-map.txt` 后重启程序，它会重新自动校准。
+
 ## 下载
 
 到 [Releases](https://github.com/YFdfs/redmi-g-pro-2022-fancontroller/releases/latest) 下载。
@@ -18,7 +28,7 @@
 | `REDMI-G-PRO-2022-FanController-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先去程序的设置安装服务。 |
 | `REDMI-G-PRO-2022-FanController-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
 
-使用前需先安装 [PawnIO]（https://pawnio.eu）驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
+使用前需先安装 [PawnIO](https://pawnio.eu) 驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
 
 ## 目录
 
@@ -62,7 +72,7 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
   `LpcIO.bin`（PawnIO 的 LpcIO 模块）、`RyzenSMU.bin`（PawnIO 官方 RyzenSMU 模块）
 - Service另有：`FanService.*`、`FanHotkey.*`、`安装服务.bat` / `install-service.ps1`、`安装热键.bat` / `install-hotkey.ps1`
 
-前置：安装 PawnIO 驱动（https://pawnio.eu）
+前置：安装 [PawnIO](https://pawnio.eu) 驱动。
 内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块。
 
 ## 两个版本的差异
@@ -83,16 +93,6 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 **v1.0**
 
 - 首个版本。
-
-## EC 读数异常时：「EC 自动校准」
-
-v1.1 起，EC 里「温度 / 风扇转速」的地址不再写死在程序里。
-首次启动（程序目录没有 `ec-map.txt` 时）会自动用 BIOS WMI（功能 9）的读数当标尺，
-**只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
-数值对得上的地址就写入 `ec-map.txt`，立刻生效，以后启动继续用。
-如果「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或温度 0°C、
-目标转速离谱（例如 10000 RPM），可在设置页诊断区下方点「EC 自动校准」重新扫描；
-或者删掉 `ec-map.txt` 后重启程序，它会重新自动校准。
 
 ## 注意
 
