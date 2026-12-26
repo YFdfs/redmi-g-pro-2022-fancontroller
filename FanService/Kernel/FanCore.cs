@@ -89,9 +89,22 @@ namespace FanService.Kernel
         private static string SettingPath => Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg");
 
         private static int NormSensor(int id) => (id >= 0 && id < SensorAddr.Length) ? id : 6;
-        private static ushort TempAddr1 => SensorAddr[NormSensor(_mgf1Id)];
-        private static ushort TempAddr2 => SensorAddr[NormSensor(_mgf2Id)];
-        private static bool SameSensor => NormSensor(_mgf1Id) == NormSensor(_mgf2Id);
+        private static ushort TempAddr1 => _calTemp1 != 0 ? _calTemp1 : SensorAddr[NormSensor(_mgf1Id)];
+        private static ushort TempAddr2 => _calTemp2 != 0 ? _calTemp2 : SensorAddr[NormSensor(_mgf2Id)];
+        private static bool SameSensor => TempAddr1 == TempAddr2;
+
+        // EC 自动校准结果（ec-map.txt）：非 0 时覆盖上面的默认地址表；fandelta 是整个 0xC83x 风扇块的平移量。
+        private static ushort _calTemp1, _calTemp2;
+        private static int _calFanDelta;
+        private static string EcMapPath => Path.Combine(AppContext.BaseDirectory, "ec-map.txt");
+        private static ushort A_Fan1RpmHi => (ushort)(AddrFan1RpmHi + _calFanDelta);
+        private static ushort A_Fan1RpmLo => (ushort)(AddrFan1RpmLo + _calFanDelta);
+        private static ushort A_Fan2RpmHi => (ushort)(AddrFan2RpmHi + _calFanDelta);
+        private static ushort A_Fan2RpmLo => (ushort)(AddrFan2RpmLo + _calFanDelta);
+        private static ushort A_Fan1Goal => (ushort)(AddrFan1Goal + _calFanDelta);
+        private static ushort A_Fan2Goal => (ushort)(AddrFan2Goal + _calFanDelta);
+        private static ushort A_Fan1Set => (ushort)(AddrFan1Set + _calFanDelta);
+        private static ushort A_Fan2Set => (ushort)(AddrFan2Set + _calFanDelta);
 
         // ------------------------------------------------------------------------------------ 状态
         public static CoreStatus Status => _status;
@@ -128,6 +141,7 @@ namespace FanService.Kernel
 
                 // FanSetting.cfg 是可选的：存在就按它覆盖内置默认值，没有就用上面的内置表。
                 if (File.Exists(SettingPath)) ReloadSettingCfgFromDisk();
+                try { LoadEcMap(); } catch { }
 
                 _port.SetReadPhase(false);
                 PollTempCore();
@@ -192,12 +206,12 @@ namespace FanService.Kernel
             _port.SetReadPhase(true);
             try
             {
-                try { _fan1Rpm = ReadRpm(AddrFan1RpmHi, AddrFan1RpmLo); } catch { }
-                try { _fan2Rpm = ReadRpm(AddrFan2RpmHi, AddrFan2RpmLo); } catch { }
+                try { _fan1Rpm = ReadRpm(A_Fan1RpmHi, A_Fan1RpmLo); } catch { }
+                try { _fan2Rpm = ReadRpm(A_Fan2RpmHi, A_Fan2RpmLo); } catch { }
                 try { _fan1Pwm = _port.Read(AddrFan1Pwm) * 100 / 128; } catch { }
                 try { _fan2Pwm = _port.Read(AddrFan2Pwm) * 100 / 128; } catch { }
-                try { _fan1Goal = 100 * _port.Read(AddrFan1Goal); } catch { }
-                try { _fan2Goal = 100 * _port.Read(AddrFan2Goal); } catch { }
+                try { _fan1Goal = 100 * _port.Read(A_Fan1Goal); } catch { }
+                try { _fan2Goal = 100 * _port.Read(A_Fan2Goal); } catch { }
             }
             finally { _port.SetReadPhase(false); }
         }
@@ -326,7 +340,7 @@ namespace FanService.Kernel
         private static void WriteSpeed(Channel ch, int speed)
         {
             bool first = ReferenceEquals(ch, _ch1);
-            _port.Write(first ? AddrFan1Set : AddrFan2Set, (byte)speed);
+            _port.Write(first ? A_Fan1Set : A_Fan2Set, (byte)speed);
             ch.CurrentSpeed = speed;
             if (first) _set1 = speed; else _set2 = speed;
         }
@@ -338,13 +352,13 @@ namespace FanService.Kernel
         {
             if (t1 >= 95 && _set1 != 60)
             {
-                _port.Write(AddrFan1Set, 60);
+                _port.Write(A_Fan1Set, 60);
                 _set1 = 60;
                 _ch1.CurrentSpeed = 50;   // 让阶梯的 >95 分支（50）下次判“没变”，不再来回写
             }
             if (t2 >= 95 && _set2 != 60)
             {
-                _port.Write(AddrFan2Set, 60);
+                _port.Write(A_Fan2Set, 60);
                 _set2 = 60;
                 _ch2.CurrentSpeed = 50;
             }
@@ -356,8 +370,8 @@ namespace FanService.Kernel
             if (_status != CoreStatus.Ready) return;
             try
             {
-                _port.Write(AddrFan1Set, 0);
-                _port.Write(AddrFan2Set, 0);
+                _port.Write(A_Fan1Set, 0);
+                _port.Write(A_Fan2Set, 0);
             }
             catch { }
             _set1 = 0; _set2 = 0;
@@ -369,8 +383,8 @@ namespace FanService.Kernel
             if (_status != CoreStatus.Ready) return;
             try
             {
-                _port.Write(AddrFan1Set, 0);
-                _port.Write(AddrFan2Set, 0);
+                _port.Write(A_Fan1Set, 0);
+                _port.Write(A_Fan2Set, 0);
             }
             catch { }
             _port.Close();
@@ -497,5 +511,176 @@ namespace FanService.Kernel
                 return false;
             }
         }
+        // ------------------------------------------------------------------------------------ EC 自动校准
+        private static int ParseCalNum(string s)
+        {
+            s = (s ?? "").Trim();
+            try
+            {
+                if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                    return int.Parse(s.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                return int.Parse(s, CultureInfo.InvariantCulture);
+            }
+            catch { return -1; }
+        }
+
+        private static void LoadEcMap()
+        {
+            if (!File.Exists(EcMapPath)) return;
+            foreach (string raw in File.ReadAllLines(EcMapPath))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#' || line[0] == ';') continue;
+                int eq = line.IndexOf('=');
+                if (eq < 1) continue;
+                string k = line.Substring(0, eq).Trim().ToLowerInvariant();
+                int v = ParseCalNum(line.Substring(eq + 1));
+                if (k == "temp1" && v > 0 && v <= 0xFFFF) _calTemp1 = (ushort)v;
+                else if (k == "temp2" && v > 0 && v <= 0xFFFF) _calTemp2 = (ushort)v;
+                else if (k == "fandelta" && v > -0x400 && v < 0x400) _calFanDelta = v;
+            }
+        }
+
+        private static void SaveEcMap()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("# EC 自动校准结果（由「EC 自动校准」生成）。删掉这个文件就恢复默认地址。");
+            sb.AppendLine("temp1=" + (_calTemp1 != 0 ? "0x" + _calTemp1.ToString("X4") : "0"));
+            sb.AppendLine("temp2=" + (_calTemp2 != 0 ? "0x" + _calTemp2.ToString("X4") : "0"));
+            sb.AppendLine("fandelta=" + _calFanDelta.ToString(CultureInfo.InvariantCulture));
+            File.WriteAllText(EcMapPath, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        private static byte CalRead(ushort addr)
+        {
+            try { return _port.Read(addr); } catch { return 0; }
+        }
+
+        private static int CalRpm(byte hi, byte lo) => (hi != 0 && hi != lo) ? ((hi << 8) | lo) : lo;
+
+        /// <summary>
+        /// EC 自动校准（只读）：用 BIOS WMI 功能 9 的读数（CPU/GPU 温度、两个风扇转速）当标尺，
+        /// 扫 0xC400–0xC4FF（温度）和 0xC800–0xC8FF（风扇块），找同一组数值的地址；
+        /// 找到了就生成 ec-map.txt 并立刻生效（重启后仍有效）。
+        /// </summary>
+        public static string AutoCalibrateEc()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("EC 自动校准（只读扫描，不写 EC）");
+            if (_status != CoreStatus.Ready || _port == null)
+            {
+                sb.AppendLine("风扇内核没就绪：" + StatusText);
+                return sb.ToString();
+            }
+
+            int wFan1, wFan2, wCpu, wGpu;
+            if (!FanUi.Services.MiWmi.GetFanTemp(out wFan1, out wFan2, out wCpu, out wGpu))
+            {
+                sb.AppendLine("读不到 BIOS WMI 的参考读数（功能 9）。需要管理员权限 / FanService 在线。");
+                return sb.ToString();
+            }
+            sb.AppendLine("BIOS WMI 参考值：CPU " + wCpu + "°C · GPU " + wGpu + "°C · 风扇1 " + wFan1 + " RPM · 风扇2 " + wFan2 + " RPM");
+
+            bool tempValid = wCpu > 0 && wCpu < 130;
+            bool fanValid = wFan1 > 0 && wFan1 < 20000 && wFan2 > 0 && wFan2 < 20000;
+            if (!tempValid && !fanValid)
+            {
+                sb.AppendLine("WMI 给的参考值也不正常，没法校准。");
+                return sb.ToString();
+            }
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            bool changed = false;
+            _port.SetReadPhase(false);
+            try
+            {
+                // ---------------- 温度：0xC400–0xC4FF ----------------
+                if (tempValid)
+                {
+                    var tv = new byte[256];
+                    for (int i = 0; i < 256; i++) tv[i] = CalRead((ushort)(0xC400 + i));
+                    int cnt = 0, pick = -1, best = -1;
+                    var cand = new StringBuilder();
+                    for (int i = 0; i < 256; i++)
+                    {
+                        if (tv[i] != wCpu) continue;
+                        cnt++;
+                        if (cnt <= 8) cand.Append(" 0x").Append((0xC400 + i).ToString("X4"));
+                        int sc = 0;
+                        for (int j = Math.Max(0, i - 3); j <= Math.Min(255, i + 3); j++)
+                            if (tv[j] >= 20 && tv[j] <= 110) sc++;
+                        if (sc > best) { best = sc; pick = i; }
+                    }
+
+                    if (cnt == 0)
+                    {
+                        sb.AppendLine("温度扫描：0xC400–0xC4FF 里没有找到 = " + wCpu + " 的字节 → 不是这块地址的问题，改地址表也没用。");
+                    }
+                    else
+                    {
+                        sb.AppendLine("温度扫描：= " + wCpu + " 的候选" + cand + (cnt > 8 ? " … 共 " + cnt + " 个" : ""));
+                        if (pick >= 0)
+                        {
+                            ushort addr = (ushort)(0xC400 + pick);
+                            if (addr == TempAddr1) sb.AppendLine("温度地址和当前一致（0x" + addr.ToString("X4") + "），不用改。");
+                            else
+                            {
+                                _calTemp1 = addr; _calTemp2 = addr; changed = true;
+                                sb.AppendLine("温度地址改为 0x" + addr.ToString("X4"));
+                            }
+                        }
+                    }
+                }
+
+                // ---------------- 风扇转速：0xC800–0xC8FF ----------------
+                if (fanValid)
+                {
+                    var fv = new byte[256];
+                    for (int i = 0; i < 256; i++) fv[i] = CalRead((ushort)(0xC800 + i));
+
+                    int f1i = -1, f2i = -1, c1 = 0, c2 = 0;
+                    for (int i = 0; i < 255; i++)
+                    {
+                        int v = CalRpm(fv[i], fv[i + 1]);
+                        if (v == wFan1) { c1++; if (f1i < 0) f1i = i; }
+                        if (v == wFan2) { c2++; if (f2i < 0) f2i = i; }
+                    }
+
+                    int delta = int.MinValue;
+                    if (wFan1 == wFan2)
+                    {
+                        for (int i = 0; i + 3 < 256; i++)
+                            if (CalRpm(fv[i], fv[i + 1]) == wFan1 && CalRpm(fv[i + 2], fv[i + 3]) == wFan1)
+                            { delta = (0xC800 + i) - AddrFan1RpmHi; break; }
+                    }
+                    else if (f1i >= 0 && f2i == f1i + 2) delta = (0xC800 + f1i) - AddrFan1RpmHi;
+                    else if (f1i >= 0 && f2i < 0) delta = (0xC800 + f1i) - AddrFan1RpmHi;
+                    else if (f1i < 0 && f2i >= 0) delta = (0xC800 + f2i) - AddrFan2RpmHi;
+
+                    if (delta != int.MinValue)
+                    {
+                        if (delta == _calFanDelta) sb.AppendLine("风扇地址和当前一致，不用改。");
+                        else { _calFanDelta = delta; changed = true; sb.AppendLine("风扇地址块整体平移 " + delta + "（风扇1 转速 → 0x" + A_Fan1RpmHi.ToString("X4") + "）"); }
+                    }
+                    else
+                    {
+                        sb.AppendLine("风扇扫描：0xC800–0xC8FF 里没找到匹配的转速对（风扇1 " + wFan1 + " → " + c1 + " 个候选，风扇2 " + wFan2 + " → " + c2 + " 个候选）。");
+                    }
+                }
+            }
+            finally { _port.SetReadPhase(false); }
+
+            if (changed)
+            {
+                try { SaveEcMap(); sb.AppendLine("已写入 ec-map.txt。"); } catch (Exception ex) { sb.AppendLine("写 ec-map.txt 失败：" + ex.Message); }
+            }
+
+            PollTempCore(); PollDisplayCore();
+            var t = GetTelemetry();
+            sb.AppendLine("校准后读数：CPU " + t.CpuTemp + "°C · GPU " + t.GpuTemp + "°C · 风扇1 " + t.Fan1Rpm + "（目标 " + t.Fan1GoalRpm + "）· 风扇2 " + t.Fan2Rpm + "（目标 " + t.Fan2GoalRpm + "）RPM");
+            sb.AppendLine("耗时 " + (sw.ElapsedMilliseconds / 1000.0).ToString("F1", CultureInfo.InvariantCulture) + " 秒。要恢复默认：删掉程序目录的 ec-map.txt 再重启程序。");
+            return sb.ToString();
+        }
+
     }
 }

@@ -83,6 +83,8 @@ namespace FanCtrl
             }
             catch (Exception ex) { err = ex.Message; return false; }
         }
+
+        public static string AutoCalibrateEc() { lock (Gate) return FanService.Kernel.FanCore.AutoCalibrateEc(); }
     }
 
     public static class MemClean

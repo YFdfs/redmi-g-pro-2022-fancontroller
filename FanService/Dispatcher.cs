@@ -37,6 +37,8 @@ namespace FanService
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.Shutdown(); return null; }
                 case "core.stopAndRelease":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.StopAndReleaseFans(); return null; }
+                case "core.calibrateEc":
+                    lock (Program.CoreGate) return JsonValue.Create(FanService.Kernel.FanCore.AutoCalibrateEc());
                 case "core.telemetry":
                     lock (Program.CoreGate)
                     {

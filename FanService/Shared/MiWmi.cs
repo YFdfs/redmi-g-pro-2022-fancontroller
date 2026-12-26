@@ -16,6 +16,7 @@ namespace FanUi.Services
         public const byte CmdPerf = 8;
         public const byte CmdKeys = 10;
         public const byte CmdGpu = 11;
+        public const byte CmdFanTemp = 9;      // 只读：风扇转速 + 温度（Tailcoil/redmi-g-wmi 的 FN_FAN_TEMP）
 
         public const byte KeyTouchpad = 0;
         public const byte KeyWinKey = 2;
@@ -102,6 +103,20 @@ namespace FanUi.Services
             Call(0xFB, CmdPerf, ModeValues[idx], 0);
             Thread.Sleep(280);
             return GetMode() == idx;
+        }
+
+        // ---------------- 功能 9：风扇转速 + 温度（只读、无参数；来自 redmi-g-wmi 驱动的 FN_FAN_TEMP） ----------------
+        // 返回的 32 字节：data0 = u16 风扇2 RPM，data1 = u32 风扇1 RPM，data2 = u32 CPU°C，data3 = u32 GPU°C。
+        public static bool GetFanTemp(out int fan1, out int fan2, out int cpuTemp, out int gpuTemp)
+        {
+            fan1 = fan2 = cpuTemp = gpuTemp = -1;
+            byte[] r = Call(0xFA, CmdFanTemp, 0, 0);
+            if (r == null || r.Length < 18 || r[1] != 128) return false;
+            fan2 = r[4] | (r[5] << 8);
+            fan1 = r[6] | (r[7] << 8) | (r[8] << 16) | (r[9] << 24);
+            cpuTemp = r[10] | (r[11] << 8) | (r[12] << 16) | (r[13] << 24);
+            gpuTemp = r[14] | (r[15] << 8) | (r[16] << 16) | (r[17] << 24);
+            return cpuTemp > 0 && cpuTemp < 130;
         }
 
         // ---------------- 显卡模式：0 混合 / 1 独显直连（写完要重启才生效） ----------------

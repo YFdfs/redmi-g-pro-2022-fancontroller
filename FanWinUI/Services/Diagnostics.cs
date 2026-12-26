@@ -213,5 +213,12 @@ namespace FanUi.Services
             }
             catch { return false; }
         }
+        /// <summary>设置页「EC 自动校准」按钮：走当前变体的 FanCtrl 门面。</summary>
+        public static string CalibrateEc()
+        {
+            try { return FanCtrl.Core.AutoCalibrateEc(); }
+            catch (Exception ex) { return "EC 自动校准出错：" + ex.Message; }
+        }
+
     }
 }

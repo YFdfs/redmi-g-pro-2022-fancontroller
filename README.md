@@ -71,6 +71,14 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 - 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤。
 - 业务内核完全同一份代码（`FanService\Kernel` / `FanService\Shared`），行为一致。
 
+## EC 读数异常时：「EC 自动校准」
+
+如果设置页「运行诊断」显示「EC 通了但读不到温度（两个传感器都无效）」，或转速 / 目标转速离谱（例如目标 13200 RPM），
+说明这台机器的 EC 地址表和默认那张不一样。设置页诊断区下方有「EC 自动校准」按钮：
+它用 BIOS WMI（功能 9）的读数当标尺，**只读**扫描 EC 的 `0xC400–0xC4FF`（温度）和 `0xC800–0xC8FF`（风扇转速），
+数值对得上的地址就写入程序目录的 `ec-map.txt`，立刻生效，下次启动继续用。找不到也会明确写出。
+要恢复默认地址：删掉 `ec-map.txt` 后重启程序。
+
 ## 注意
 
 - 两版不要同时运行（都会去抢 EC 端口）。

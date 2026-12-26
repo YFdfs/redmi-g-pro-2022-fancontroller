@@ -109,6 +109,8 @@ namespace FanCtrl
             }
             catch (Exception ex) { err = ex.Message; return false; }
         }
+
+        public static string AutoCalibrateEc() => (string)FanPipe.Call("core.calibrateEc") ?? "";
     }
 
     public static class MemClean

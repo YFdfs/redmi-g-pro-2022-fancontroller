@@ -741,7 +741,7 @@ namespace FanUi
 
         private void OnControlTick(object sender, object e)
         {
-            if (!_coreOk || !_autoRun) return;
+            if (!_coreOk || !_autoRun || _ecCalibrating) return;
             try
             {
                 FanCtrl.Core.PumpControl();
@@ -752,7 +752,7 @@ namespace FanUi
 
         private void OnSampleTick(object sender, object e)
         {
-            if (!_coreOk) return;
+            if (!_coreOk || _ecCalibrating) return;
             try
             {
                 FanCtrl.Core.PollTemperatureOnly();
@@ -928,6 +928,7 @@ namespace FanUi
 
         private void OnSlowTick(object sender, object e)
         {
+            if (_ecCalibrating) return;
             try
             {
                 _slowTickN++;
@@ -2276,6 +2277,34 @@ namespace FanUi
                 TxtDiag.Text = "诊断本身出错了：" + ex.Message;
             }
             finally { _diagRunning = false; }
+        }
+
+        private bool _ecCalibrating;
+
+        private async void OnEcCalibrate(object sender, RoutedEventArgs e)
+        {
+            if (_ecCalibrating || _diagRunning) return;
+            _ecCalibrating = true;
+            if (BtnEcCal != null) BtnEcCal.IsEnabled = false;
+            try
+            {
+                TxtDiag.Visibility = Visibility.Visible;
+                BtnDiagCopy.Visibility = Visibility.Visible;
+                TxtDiag.Text = "正在做 EC 自动校准（只读扫描，约 10–30 秒）…";
+                string report = await System.Threading.Tasks.Task.Run(() => Services.Diagnostics.CalibrateEc());
+                TxtDiag.Text = report;
+                SetStatus("EC 自动校准完成（结果见下方）", false);
+                try { FanCtrl.Core.PollTemperatureOnly(); FanCtrl.Core.PollDisplayOnly(); FanTelemetry(); } catch { }
+            }
+            catch (Exception ex)
+            {
+                TxtDiag.Text = "EC 自动校准出错：" + ex.Message;
+            }
+            finally
+            {
+                _ecCalibrating = false;
+                if (BtnEcCal != null) BtnEcCal.IsEnabled = true;
+            }
         }
 
         private void OnCopyDiag(object sender, RoutedEventArgs e)
