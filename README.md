@@ -8,17 +8,17 @@
 
 ![首页（主界面）](docs/screenshot.png)
 
-## 下载（v1.1）
+## 下载
 
 到 [Releases](https://github.com/YFdfs/redmi-g-pro-2022-fancontroller/releases/latest) 下载。
 两个版本功能相同，**按需选一个，不要同时运行**：
 
 | 文件 | 说明 |
 | --- | --- |
-| `REDMI-G-PRO-2022-FanController-v1.1-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先按包内「使用说明.txt」安装服务。 |
-| `REDMI-G-PRO-2022-FanController-v1.1-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
+| `REDMI-G-PRO-2022-FanController-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先去程序的设置安装服务。 |
+| `REDMI-G-PRO-2022-FanController-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
 
-使用前需先安装 [PawnIO](https://pawnio.eu) 驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
+使用前需先安装 [PawnIO]（https://pawnio.eu）驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
 
 ## 目录
 
