@@ -81,10 +81,6 @@ dotnet publish FanHotkey\FanHotkey.csproj -c Release -r win-x64 --self-contained
 `dotnet publish` 不会复制 `App.xbf` / `MainWindow.xbf`（它们在 `obj\<配置>\…\win-x64\` 下由 XAML 编译器生成），
 打包时要手动从那里拷到程序目录，否则启动会 `XamlParseException`。
 
-> 自包含发布（`-p:WindowsAppSDKSelfContained=true`）体积约 172 MB / 101 MB，试过但放弃了：
-> 自包含模式下 MRT 只认程序目录里的 `resources.pri`，要把 `<AssemblyName>.pri` 复制成 `resources.pri`
-> 才能找到 `themeresources.xaml`。用户反馈太大，v1.2 起回到框架依赖。
-
 ## 运行时文件
 
 发布目录需要以下运行时文件（`dotnet publish` 会给一部分，其余从 `dist` 或 PawnIO 安装目录取）：
@@ -97,7 +93,7 @@ dotnet publish FanHotkey\FanHotkey.csproj -c Release -r win-x64 --self-contained
 - Service另有：`FanService.*`、`FanHotkey.*`、`安装服务.bat` / `install-service.ps1`、`安装热键.bat` / `install-hotkey.ps1`
 
 前置：[.NET 8 桌面运行时（x64）](https://dotnet.microsoft.com/download/dotnet/8.0)、
-[Windows App Runtime 1.8 安装包](https://aka.ms/windowsappsdk/1.8/1.8.250907003/windowsappruntimeinstall-x64.exe)（72 MB，双击即装）、[PawnIO](https://pawnio.eu) 驱动。
+[Windows App Runtime 1.8 安装包](https://aka.ms/windowsappsdk/1.8/1.8.250907003/windowsappruntimeinstall-x64.exe)、[PawnIO](https://pawnio.eu) 驱动。
 缺前两个时程序启动会弹中文提示并给出下载地址（Windows App Runtime 那一步点「是」直接打开下载页）。
 内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块。
 
