@@ -1,4 +1,4 @@
-﻿// FanCtrl 命名空间的门面（GUI 侧）。
+// FanCtrl 命名空间的门面（GUI 侧）。
 // 真正的 EC 读写 / 风扇控制内核在 FanService.exe（LocalSystem）里；
 // 这里的 Core / MemClean 通过命名管道把请求发给它。
 using System;
@@ -18,6 +18,8 @@ namespace FanCtrl
         public int Fan1GoalRpm, Fan2GoalRpm;
         public int Fan1PwmPercent, Fan2PwmPercent;
         public bool Sensor1Ok, Sensor2Ok, AutoRunning;
+        public bool PlatformUnsupported;
+        public string PlatformNote;
     }
 
     public sealed class FanCurveConfig
@@ -87,6 +89,7 @@ namespace FanCtrl
                 Sensor1Ok = (bool)r["sensor1Ok"],
                 Sensor2Ok = (bool)r["sensor2Ok"],
                 AutoRunning = (bool)r["autoRunning"],
+                PlatformNote = (string)r["platformNote"] ?? "",
             };
         }
 

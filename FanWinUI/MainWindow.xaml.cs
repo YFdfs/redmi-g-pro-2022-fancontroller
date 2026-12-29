@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -34,6 +34,10 @@ namespace FanUi
         private bool _coreOk;
         private bool _autoRun;
         private int _pollSec = 3;
+        // 异常事件快照：内存里滚 3 分钟，触发时落盘到程序目录 events\（数量/体积都有上限）
+        private readonly Services.EventLog _events = new Services.EventLog();
+        private DateTime _updateChecked = DateTime.MinValue;
+        private bool _updateBusy;
         private int _presetMode = 2;      // 0 安静 1 性能 2 自定义
         private int _pwrPreset = -1;
         private int _pwrSlow = 54, _pwrFast = 70, _pwrTctl = 87;
@@ -80,7 +84,6 @@ namespace FanUi
             InitializeComponent();
             Title = "REDMI G PRO 2022 FanController";
             try { HomeScroll.ViewChanged += SnapScrollOffset; SettingsScroll.ViewChanged += SnapScrollOffset; } catch { }
-            try { HomeScroll.AnchorRequested += (sx, ex) => SnapLog("anchorreq anchor=" + (ex.Anchor == null ? "null" : ex.Anchor.GetType().Name) + " cands=" + (ex.AnchorCandidates == null ? -1 : ex.AnchorCandidates.Count)); } catch (Exception ex0) { SnapLog("anchorhook fail " + ex0.GetType().Name); }
             _startHidden = HasTrayArg();
             _allowShow = !_startHidden;
             // 托盘启动时窗口从头到尾没显示过，直接按"不可见"算，别白跑界面刷新和帧动画
@@ -121,6 +124,9 @@ namespace FanUi
                 trimTimer.Start();
             }
             ApplyButtonHovers();
+            _svcPanelShown = SvcPanel != null && SvcPanel.Visibility == Visibility.Visible;
+            TxtAboutVer.Text = "REDMI G PRO 2022 FanController   v"
+                + typeof(MainWindow).Assembly.GetName().Version.ToString(2);
 
             // 标题栏那两个按钮在非客户区，必须等布局出来才有正确的矩形，
             // 否则开机第一帧拿到的全是 0，穿透区是空的，鼠标事件就进不来。
@@ -185,12 +191,13 @@ namespace FanUi
             };
 
             _coreOk = InitCore();
+            ApplyPlatformUi();
 
             BuildTimers();
             UpdateAll();
 
             // 观感：卡片投影（失败自动忽略）
-            Effects.CardShadows(CardMonitor, CardTools, CardMemClean, CardSwitch);
+            Effects.CardShadows(CardMonitor, CardPower, CardMemClean, CardPerf, CardTools);
 
             KillKeyboard();
 
@@ -253,6 +260,69 @@ namespace FanUi
         }
 
         // =========================================================================================
+        //  平台适配
+        //  酷睿版固件只开放了 Bitland WMI：能读温度和转速、能切四档性能模式 / 按键锁 / 显卡模式，
+        //  但没有风扇读写入口，功耗墙也是 Ryzen SMU 独有的。所以这两张卡整个收起来。
+        // =========================================================================================
+        private void ApplyPlatformUi()
+        {
+            if (!PlatformInfo.IsIntel) return;
+
+            try { CardPower.Visibility = Visibility.Collapsed; } catch { }   // 功耗上限（Ryzen SMU）
+            try { CardTools.Visibility = Visibility.Collapsed; } catch { }   // 风扇模式 + 曲线设定
+            try { BtnEcCal.Visibility = Visibility.Collapsed; } catch { }    // EC 自动校准
+
+            // 两张卡收起后原地留两个坑，把剩下的两张往前挪：性能模式、内存清理并排在第二行。
+            try
+            {
+                Grid.SetRow(CardPerf, 1);
+                Grid.SetColumn(CardPerf, 0);
+                Grid.SetRow(CardMemClean, 1);
+                Grid.SetColumn(CardMemClean, 1);
+                CardMemClean.Margin = new Thickness(0);
+            }
+            catch { }
+        }
+
+        private string _scopeNote;
+        private bool _svcPanelShown;   // 服务面板原本是否显示（不适配时临时收起，恢复时按这个还原）
+
+        /// <summary>
+        /// 内核判定“本机不在适配范围”（别的品牌 / 固件没有 Bitland WMI）时，把数据卡片全收起来、
+        /// 只留一条说明——否则窗口里是一堆永远不会变的空数字，看起来像程序坏了。
+        /// 状态没变化就直接返回，避免每秒重排一次布局。
+        /// </summary>
+        private void ApplyScopeNotice(string note)
+        {
+            note = note ?? "";
+            if (string.Equals(note, _scopeNote)) return;
+            _scopeNote = note;
+            bool outOfScope = note.Length > 0;
+            try
+            {
+                ScopeNotice.Visibility = outOfScope ? Visibility.Visible : Visibility.Collapsed;
+                if (outOfScope) TxtScopeNotice.Text = note;
+                foreach (var card in new FrameworkElement[] { CardMonitor, CardPower, CardPerf, CardTools })
+                    if (card != null) card.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
+
+                // 不适配的机器上「硬件开关」页（热键 / 睿频 / 显卡模式）也没有意义，整页收起来
+                if (BtnNavSwitch != null) BtnNavSwitch.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
+                if (outOfScope && _navPage == "switch") ShowPage("home");
+
+                // 设置页：只留说明 + 关于 + 退出程序
+                if (ScopeNoticeSet != null) ScopeNoticeSet.Visibility = outOfScope ? Visibility.Visible : Visibility.Collapsed;
+                if (SettingsRunBlock != null) SettingsRunBlock.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
+                if (SettingsDiagBlock != null) SettingsDiagBlock.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
+                if (BtnReloadCfg != null) BtnReloadCfg.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
+                if (SvcPanel != null) SvcPanel.Visibility = (!outOfScope && _svcPanelShown) ? Visibility.Visible : Visibility.Collapsed;
+                if (!outOfScope && BtnEcCal != null) BtnEcCal.Visibility = Visibility.Visible;   // 之后 ApplyPlatformUi 再按平台收一遍
+
+                if (!outOfScope) ApplyPlatformUi();   // 恢复成正常机器时，重新按平台收一遍卡片
+            }
+            catch { }
+        }
+
+        // =========================================================================================
         //  内核初始化
         // =========================================================================================
         private bool InitCore()
@@ -309,6 +379,7 @@ namespace FanUi
             RefreshAutoStartAsync();
             RefreshPerfMode();
             RefreshSwitchUi();
+            CheckUpdate();
         }
 
         // =========================================================================================
@@ -372,6 +443,7 @@ namespace FanUi
                         ? new SolidColorBrush(_cVioletA)
                         : (Brush)Application.Current.Resources["CardBorder"];
                 }
+
             }
             catch { }
         }
@@ -570,6 +642,8 @@ namespace FanUi
                 SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
 
                 SetNavActive(page);
+                // 换页后新露出来的按钮还没登记悬停配色，补一遍（否则点上去没有任何反馈）
+                EnsureAllButtonsPainted(Content as DependencyObject);
 
                 FrameworkElement target =
                     page == "switch" ? SwitchPage :
@@ -627,14 +701,7 @@ namespace FanUi
                 bool openCurve = CurveBody.Visibility != Visibility.Visible;
                 CurveBody.Visibility = openCurve ? Visibility.Visible : Visibility.Collapsed;
                 TxtCurveChevron.Text = openCurve ? "收起 ▴" : "展开 ▾";
-                if (openCurve)
-                {
-                    Motion.FadeUp(CurveBody, 0, 0);
-                    SnapLog("expand opened v=" + HomeScroll.VerticalOffset.ToString("F4") + " ext=" + HomeScroll.ExtentHeight.ToString("F1") + " vp=" + HomeScroll.ViewportHeight.ToString("F1"));
-                    var tt = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-                    tt.Tick += (s2, e2) => { tt.Stop(); SnapLog("after600 v=" + HomeScroll.VerticalOffset.ToString("F4") + " ext=" + HomeScroll.ExtentHeight.ToString("F1")); };
-                    tt.Start();
-                }
+                if (openCurve) Motion.FadeUp(CurveBody, 0, 0);
             }
             catch { }
         }
@@ -674,30 +741,10 @@ namespace FanUi
         // 滚动停稳（IsIntermediate=false）后把偏移量对齐到整数物理像素，文字恢复清晰。
         private bool _scrollSnapBusy;
 
-        private static void SnapLog(string s)
-        {
-            try
-            {
-                System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "scrollsnap.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + s + "\r\n");
-            }
-            catch { }
-        }
-
         private void SnapScrollOffset(object sender, ScrollViewerViewChangedEventArgs e)
         {
             var sv = sender as ScrollViewer;
             if (sv == null) return;
-            try
-            {
-                double sc0 = 1.0;
-                try { if (RootGrid.XamlRoot != null) sc0 = RootGrid.XamlRoot.RasterizationScale; } catch { }
-                SnapLog("vc interm=" + e.IsIntermediate + " busy=" + _scrollSnapBusy + " v=" + sv.VerticalOffset.ToString("F4")
-                    + " ext=" + sv.ExtentHeight.ToString("F2") + " vp=" + sv.ViewportHeight.ToString("F2")
-                    + " scale=" + sc0.ToString("F2") + " rootH=" + RootGrid.ActualHeight.ToString("F1")
-                    + " rs=" + RootScale.ScaleY.ToString("F4") + " curve=" + (CurveBody.Visibility == Visibility.Visible));
-            }
-            catch { }
             if (e.IsIntermediate || _scrollSnapBusy) return;
             try
             {
@@ -709,10 +756,9 @@ namespace FanUi
                 if (Math.Abs(snapped - v) > 0.01)
                 {
                     _scrollSnapBusy = true;
-                    bool cok = false;
-                    try { cok = sv.ChangeView(null, snapped, null, true); }
+                    try { sv.ChangeView(null, snapped, null, true); }
+                    catch { }
                     finally { _scrollSnapBusy = false; }
-                    SnapLog("snap cv=" + cok + " target=" + snapped.ToString("F4") + " now=" + sv.VerticalOffset.ToString("F4"));
                 }
             }
             catch { }
@@ -1001,6 +1047,7 @@ namespace FanUi
         private void FanTelemetry()
         {
             var t = FanCtrl.Core.GetTelemetry();
+            ApplyScopeNotice(t.PlatformNote);
 
             _tCpu = t.Sensor1Ok ? t.CpuTemp : -1;
             if (_sCpu < 0) _sCpu = _tCpu;
@@ -1029,6 +1076,14 @@ namespace FanUi
                 if (_sGpuW < 0 && _tGpuW >= 0) _sGpuW = _tGpuW;
                 if (_gpuLimitW <= 0) _gpuLimitW = NvmlTemp.ReadLimitWatt();
             }
+
+            // 记一拍：收进托盘也照记（异常快照靠这条缓冲），但不做界面刷新
+            _events.Sample(string.Format("{0} cpu={1} gpu={2} fan={3}/{4} goal={5}/{6} pkg={7} gpuW={8} perf={9} fanMode={10}",
+                DateTime.Now.ToString("HH:mm:ss"), _tCpu, _tGpu, _tFan1, _tFan2, _fan1Goal, _fan2Goal,
+                (int)_tCpuW, (int)_tGpuW, _perfMode, _presetMode));
+            if (_tCpu >= 90) FireEvent("CPU 温度过高", string.Format("CPU {0} °C，风扇 {1}/{2} RPM", _tCpu, _tFan1, _tFan2));
+            else if (_tGpu >= 87) FireEvent("GPU 温度过高", string.Format("GPU {0} °C，风扇 {1}/{2} RPM", _tGpu, _tFan1, _tFan2));
+            if (_tFan1 <= 0 && _tFan2 <= 0 && _tCpu >= 70) FireEvent("风扇停转", string.Format("CPU {0} °C，两路转速都是 0", _tCpu));
 
             // 收进托盘时窗口根本不可见：不做帧动画、不刷文本，直接让平滑值跟上目标值。
             // 重新显示时下一次采样会把所有数字补上。
@@ -2264,7 +2319,7 @@ namespace FanUi
             try
             {
                 TxtDiag.Visibility = Visibility.Visible;
-                BtnDiagCopy.Visibility = Visibility.Visible;
+                DiagRow.Visibility = Visibility.Visible;
                 BtnDiag.Content = "重新诊断";
                 TxtDiag.Text = "正在诊断…";
                 // 诊断会查询服务/内核：服务没装时每次连接都要等超时。放到后台线程执行，界面不卡死。
@@ -2289,7 +2344,7 @@ namespace FanUi
             try
             {
                 TxtDiag.Visibility = Visibility.Visible;
-                BtnDiagCopy.Visibility = Visibility.Visible;
+                DiagRow.Visibility = Visibility.Visible;
                 TxtDiag.Text = "正在做 EC 自动校准（只读扫描，约 10–30 秒）…";
                 string report = await System.Threading.Tasks.Task.Run(() => Services.Diagnostics.CalibrateEc());
                 TxtDiag.Text = report;
@@ -2319,12 +2374,48 @@ namespace FanUi
             catch (Exception ex) { SetStatus("复制失败：" + ex.Message, true); }
         }
 
+        /// <summary>撞到异常就落一份快照（同类事件 10 分钟内只记一次）。</summary>
+        private void FireEvent(string kind, string detail)
+        {
+            if (_events.Trigger(kind, detail)) SetStatus("已记录异常事件：" + kind, true);
+        }
+
+        private void OnOpenEvents(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(_events.Dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + _events.Dir + "\"") { UseShellExecute = true });
+            }
+            catch (Exception ex) { SetStatus("打不开事件目录：" + ex.Message, true); }
+        }
+
+        /// <summary>开机查一次、之后 6 小时一次；只在「关于」区提示一句，不弹窗。</summary>
+        private async void CheckUpdate(bool force = false)
+        {
+            if (_updateBusy) return;
+            if (!force && DateTime.Now - _updateChecked < TimeSpan.FromHours(6)) return;
+            _updateBusy = true;
+            _updateChecked = DateTime.Now;
+            try
+            {
+                string tag = await Services.UpdateCheck.LatestTagAsync();
+                if (tag == null || TxtUpdateHint == null) return;
+                string cur = typeof(MainWindow).Assembly.GetName().Version.ToString(2);
+                if (!Services.UpdateCheck.IsNewer(tag, cur)) return;
+                TxtUpdateHint.Text = "发现新版本 " + tag + "，点右边「更新链接」下载";
+                TxtUpdateHint.Visibility = Visibility.Visible;
+            }
+            catch { }
+            finally { _updateBusy = false; }
+        }
+
         private void OnClearDiag(object sender, RoutedEventArgs e)
         {
             if (_diagRunning || _ecCalibrating) return;
             TxtDiag.Text = "";
             TxtDiag.Visibility = Visibility.Collapsed;
-            BtnDiagCopy.Visibility = Visibility.Collapsed;
+            DiagRow.Visibility = Visibility.Collapsed;
             BtnDiag.Content = "开始诊断";
             SetStatus("已清空诊断结果", false);
         }
@@ -3148,11 +3239,30 @@ namespace FanUi
             catch { }
         }
 
+        // 「项目链接」「更新链接」：用系统默认浏览器打开
+        private void OnOpenRepoLink(object sender, RoutedEventArgs e)
+            => OpenUrl("https://github.com/YFdfs/redmi-g-pro-2022-fancontroller");
+
+        private void OnOpenReleaseLink(object sender, RoutedEventArgs e)
+            => OpenUrl("https://github.com/YFdfs/redmi-g-pro-2022-fancontroller/releases/latest");
+
+        private static void OpenUrl(string url)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Program.Error("打不开浏览器：\r\n\r\n" + ex.Message + "\r\n\r\n地址：" + url);
+            }
+        }
+
         private void ApplyButtonHovers()
         {
             foreach (var b in new Button[] { BtnQuiet, BtnPerf, BtnCustom, BtnReloadCfg, BtnExit, BtnSvcInstall, BtnSvcUninstall,
                 BtnPwrQuiet, BtnPwrBal, BtnPwrPerf, BtnThemeToggle, BtnHotkeyRecord, BtnHotkeyClear,
-                BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear })
+                BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear, BtnRepoLink, BtnReleaseLink, BtnEvents })
                 PaintButton(b, _cOutline, HovOutline, PrsOutline);
 
             // 「立即清理内存」固定用选中档的配色：浅红底 + 红字 + 红边（与风扇模式的选中按钮一致）

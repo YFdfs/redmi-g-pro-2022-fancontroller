@@ -57,7 +57,8 @@ namespace FanService
                             ["fan2PwmPercent"] = t.Fan2PwmPercent,
                             ["sensor1Ok"] = t.Sensor1Ok,
                             ["sensor2Ok"] = t.Sensor2Ok,
-                            ["autoRunning"] = t.AutoRunning
+                            ["autoRunning"] = t.AutoRunning,
+                            ["platformNote"] = t.PlatformNote ?? ""
                         };
                     }
                 case "core.readConfig":

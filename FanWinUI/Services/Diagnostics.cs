@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Microsoft.Win32;
 
@@ -88,6 +89,8 @@ namespace FanUi.Services
                 {
                     var t = FanCtrl.Core.GetTelemetry();
                     sb.AppendLine("实时数据：CPU " + t.CpuTemp + "°C · GPU " + t.GpuTemp + "°C · 风扇1 " + t.Fan1Rpm + " / 目标 " + t.Fan1GoalRpm + " RPM · 风扇2 " + t.Fan2Rpm + " / 目标 " + t.Fan2GoalRpm + " RPM");
+                    if (!string.IsNullOrEmpty(t.PlatformNote))
+                        sb.AppendLine("适配检查：" + t.PlatformNote + "（本程序只适配 Bitland 方案固件的 Redmi G 2022）");
 #if DIRECT
                     sb.AppendLine("如果目标转速与设定转速不符，可尝试完全退出软件重新打开。");
 #else
@@ -159,6 +162,25 @@ namespace FanUi.Services
             sb.AppendLine("开机自启：" + (run ? "已登记（注册表 Run · 登录后启动）" : "未登记（在设置页打开「开机自启动」即可）"));
 #endif
 
+            // ---------- 异常事件快照 ----------
+            try
+            {
+                string evDir = Path.Combine(dir, "events");
+                var evFiles = Directory.Exists(evDir)
+                    ? new DirectoryInfo(evDir).GetFiles("*.txt")
+                    : new FileInfo[0];
+                if (evFiles.Length == 0)
+                    sb.AppendLine("异常事件：无");
+                else
+                {
+                    var newest = evFiles.OrderByDescending(f => f.LastWriteTime).ToArray();
+                    sb.AppendLine("异常事件：" + evFiles.Length + " 份，最近一份 " + newest[0].Name
+                        + "（" + newest[0].LastWriteTime.ToString("MM-dd HH:mm") + "）");
+                    sb.AppendLine("  目录：" + evDir);
+                }
+            }
+            catch { }
+
             // ---------- 结论 ----------
             sb.AppendLine();
             if (problems.Count == 0)
@@ -194,6 +216,15 @@ namespace FanUi.Services
                     sb.AppendLine(line.Trim());
                 }
                 var bios = WmiRow("Win32_BIOS", "SMBIOSBIOSVersion", "ReleaseDate", "EmbeddedControllerMajorVersion", "EmbeddedControllerMinorVersion");
+                string cpu = "";
+                try
+                {
+                    using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0"))
+                        cpu = ((k == null ? null : k.GetValue("ProcessorNameString")) as string ?? "").Trim();
+                }
+                catch { }
+                sb.AppendLine("平台：" + (PlatformInfo.IsIntel ? "酷睿版（Intel）· 只监控，风扇不可调" : "锐龙版（AMD）· 可调速")
+                    + (cpu == "" ? "" : " · " + cpu));
                 if (bios != null)
                 {
                     string date = "";

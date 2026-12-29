@@ -1,4 +1,4 @@
-﻿// =============================================================================================
+// =============================================================================================
 //  FanCore.cs —— 风扇内核
 //
 //  整台机器“自动调速”的全部决策：按温度找档位，把档位写进 EC 的 FANx_Set_RPM。
@@ -25,6 +25,10 @@ namespace FanService.Kernel
         public int Fan1GoalRpm, Fan2GoalRpm;
         public int Fan1PwmPercent, Fan2PwmPercent;
         public bool Sensor1Ok, Sensor2Ok, AutoRunning;
+        /// <summary>本机不在适配范围（别的品牌 / 固件没有提供 Bitland WMI 接口）。</summary>
+        public bool PlatformUnsupported;
+        /// <summary>不在适配范围时给用户看的一句话；正常时为空。</summary>
+        public string PlatformNote;
     }
 
     /// <summary>14 档曲线（下标 = cfg 的节点号，0 = 最高温档 … 13 = MAX00）。</summary>
@@ -68,6 +72,13 @@ namespace FanService.Kernel
         private static string _detail = "";
         private static int _tempSource;
         private static bool _autoRun;
+        private static bool _intel;        // 酷睿版：没有 EC 读写入口，只走 BIOS WMI 监控
+        private static bool _outOfScope;   // 酷睿版里 WMI 接口也不在（别的品牌机器）→ 本程序不适配
+        private static int _intelFailStreak;   // 连续多少拍读不到数据，用来区分“偶发失败”和“根本不适配”
+        private static bool _forcedOutOfScope; // 自测用：FANUI_FORCE_OUT_OF_SCOPE=1 强制模拟不适配
+
+        /// <summary>不在适配范围时统一用这句话，界面和诊断都显示它。</summary>
+        public const string OutOfScopeNote = "此机器不在程序适配范围";
 
         private static int _temp1, _temp2;
         private static int _fan1Rpm, _fan2Rpm, _fan1Goal, _fan2Goal;
@@ -103,6 +114,8 @@ namespace FanService.Kernel
         {
             get
             {
+                if (_outOfScope) return OutOfScopeNote;
+                if (_intel) return "酷睿版：无 EC 映射（固件没有开放风扇读写）";
                 if (!Calibrated) return "未校准（没有 ec-map.txt）";
                 return "temp1=0x" + _calTemp1.ToString("X4") + " · temp2=0x" + _calTemp2.ToString("X4") + " · fanbase=0x" + _calFanBase.ToString("X4");
             }
@@ -117,7 +130,10 @@ namespace FanService.Kernel
             {
                 switch (_status)
                 {
-                    case CoreStatus.Ready: return Calibrated ? "EC 链路就绪" : "EC 链路就绪（未校准）";
+                    case CoreStatus.Ready:
+                        if (_outOfScope) return OutOfScopeNote;
+                        if (_intel) return "酷睿版：监控模式（不控风扇）";
+                        return Calibrated ? "EC 链路就绪" : "EC 链路就绪（未校准）";
                     case CoreStatus.WinIoFailed:
                         return string.IsNullOrEmpty(_detail) ? "PawnIO 初始化失败" : "PawnIO 初始化失败：" + _detail;
                     case CoreStatus.ConfigMissing: return "缺少 FanSetting.cfg";
@@ -130,6 +146,23 @@ namespace FanService.Kernel
         {
             if (_status == CoreStatus.Ready) return _status;
             _detail = "";
+
+            // 酷睿版：固件只开放了 Bitland WMI，没有 EC 读写入口，所以不碰 PawnIO，
+            // 监控数据直接从 BIOS WMI（命令 9）来。
+            if (Platform.IsIntel)
+            {
+                _intel = true;
+                try { if (File.Exists(SettingPath)) ReloadSettingCfgFromDisk(); } catch { }
+                // 酷睿版靠 Bitland 那套私有 WMI 取数，别的品牌的机器上连这个类都不存在。
+                // 先问一次接口在不在：不在就直接标成“不适配”，界面不会挂一堆空白卡片。
+                // 诊断用：FANUI_FORCE_OUT_OF_SCOPE=1 可强制模拟“不适配的机器”，用来验证提示界面。
+                _forcedOutOfScope = Environment.GetEnvironmentVariable("FANUI_FORCE_OUT_OF_SCOPE") == "1";
+                if (!FanUi.Services.MiWmi.Available) MarkOutOfScope();
+                IntelPoll();
+                if (_forcedOutOfScope) MarkOutOfScope();
+                _status = CoreStatus.Ready;
+                return _status;
+            }
 
             try
             {
@@ -179,6 +212,8 @@ namespace FanService.Kernel
             t.Fan1PwmPercent = 0;   // v1.1：PWM 地址（旧版写死的 0x1805/0x1804）已删除，不再读
             t.Fan2PwmPercent = 0;
             t.AutoRunning = _autoRun;
+            t.PlatformUnsupported = _outOfScope;
+            t.PlatformNote = _outOfScope ? OutOfScopeNote : "";
             return t;
         }
 
@@ -186,6 +221,7 @@ namespace FanService.Kernel
         public static void PollTemperatureOnly()
         {
             if (_status != CoreStatus.Ready) return;
+            if (_intel) { IntelPoll(); return; }
             PollTempCore();
         }
 
@@ -206,6 +242,7 @@ namespace FanService.Kernel
         public static void PollDisplayOnly()
         {
             if (_status != CoreStatus.Ready) return;
+            if (_intel) { IntelPoll(); return; }
             PollDisplayCore();
         }
 
@@ -232,6 +269,40 @@ namespace FanService.Kernel
             return (hi != 0 && hi != lo) ? ((hi << 8) | lo) : lo;
         }
 
+        /// <summary>酷睿版的一拍：温度和两个风扇转速都来自 BIOS WMI（命令 9）。</summary>
+        private static void IntelPoll()
+        {
+            try
+            {
+                int f1, f2, cpu, gpu;
+                if (!FanUi.Services.MiWmi.GetFanTemp(out f1, out f2, out cpu, out gpu))
+                {
+                    // 接口在、命令却被固件拒了：偶发一次不算数，连续 5 拍才判为不适配。
+                    if (++_intelFailStreak >= 5) MarkOutOfScope();
+                    return;
+                }
+                _intelFailStreak = 0;
+                // 之前判过不适配，这里能读到数据就自动恢复（强制模拟的时候不恢复，否则测不出来）
+                if (!_forcedOutOfScope) _outOfScope = false;
+                if (cpu > 0 && cpu < 130) _temp1 = cpu;
+                if (gpu > 0 && gpu < 130) _temp2 = gpu;
+                if (f1 > 0) _fan1Rpm = f1;
+                if (f2 > 0) _fan2Rpm = f2;
+                _fan1Goal = -1;   // 酷睿版没有目标转速可读
+                _fan2Goal = -1;
+            }
+            catch { }
+        }
+
+        /// <summary>判定“本机不在适配范围”：清掉可能残留的转速/目标值，剩下的交给界面。</summary>
+        private static void MarkOutOfScope()
+        {
+            _outOfScope = true;
+            _intelFailStreak = 0;
+            _fan1Goal = -1;
+            _fan2Goal = -1;
+        }
+
         // ------------------------------------------------------------------------------------ 取温来源
         public static void SetTempSource(int mode)
         {
@@ -245,6 +316,7 @@ namespace FanService.Kernel
         public static void PumpControl()
         {
             if (_status != CoreStatus.Ready) return;
+            if (_intel) return;
 
             _autoRun = true;
             try
@@ -358,6 +430,7 @@ namespace FanService.Kernel
 
         private static void OverrideHotBand(int t1, int t2)
         {
+            if (_intel) return;
             if (_calFanBase == 0) return;
             if (t1 >= 95 && _set1 != 60)
             {
@@ -377,6 +450,7 @@ namespace FanService.Kernel
         public static void StopAndReleaseFans()
         {
             if (_status != CoreStatus.Ready) return;
+            if (_intel) return;
             if (_calFanBase != 0)
             {
                 try
@@ -393,6 +467,7 @@ namespace FanService.Kernel
         public static void Shutdown()
         {
             if (_status != CoreStatus.Ready) return;
+            if (_intel) return;
             if (_calFanBase != 0)
             {
                 try
@@ -579,6 +654,7 @@ namespace FanService.Kernel
         /// </summary>
         public static string AutoCalibrateEc()
         {
+            if (_intel) return "酷睿版：固件没有开放 EC 读写，不需要也无法校准（转速/温度直接来自 BIOS WMI）。";
             string log = AutoCalibrateEcCore();
             _calLog = log;
             return log;

@@ -16,6 +16,8 @@ namespace FanCtrl
         public int Fan1GoalRpm, Fan2GoalRpm;
         public int Fan1PwmPercent, Fan2PwmPercent;
         public bool Sensor1Ok, Sensor2Ok, AutoRunning;
+        public bool PlatformUnsupported;
+        public string PlatformNote;
     }
 
     public static class Core
@@ -62,6 +64,8 @@ namespace FanCtrl
                     Sensor1Ok = t.Sensor1Ok,
                     Sensor2Ok = t.Sensor2Ok,
                     AutoRunning = t.AutoRunning,
+                    PlatformUnsupported = t.PlatformUnsupported,
+                    PlatformNote = t.PlatformNote,
                 };
             }
         }

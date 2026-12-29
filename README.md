@@ -1,10 +1,13 @@
 # Redmi G PRO 2022 FanController
 让ai写了个比官方控制台好用的东西，应该不会有什么太大的问题
 
-仅在我自己的Redmi G PRO 2022 锐龙版上通过测试，其他型号未知
+适用于 Redmi G PRO 2022 的风扇调速、自定义曲线、功耗上限 / 温度墙、性能模式、显卡模式、
+CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
-适用于 Redmi G PRO 2022（Ryzen 7 6800H / RTX 3060 Laptop）的风扇调速、自定义曲线、功耗上限 / 温度墙、
-性能模式、显卡模式、CPU 睿频控制工具（WinUI 3 / .NET 8）。
+| 机器 | 支持程度 |
+| --- | --- |
+| Redmi G PRO 2022 锐龙版（Ryzen 7 6800H / RTX 3060） | 完整功能 |
+| Redmi G PRO 2022 酷睿版（i7-12650H / RTX 3060） | 仅支持基础功能，无控制风扇功能 |
 
 ![首页（主界面）](docs/screenshot.png)
 
@@ -25,10 +28,10 @@ v1.1 起，EC 里「温度 / 风扇转速」的地址不再写死在程序里。
 
 | 文件 | 说明 |
 | --- | --- |
-| `REDMI-G-PRO-2022-FanController-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先去程序的设置安装服务。 |
-| `REDMI-G-PRO-2022-FanController-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
+| `REDMI-G-PRO-2022-FanController-v1.2-Service.zip` | **Service 版（推荐日常使用）**：普通权限界面 + `FanService` 后台服务 + `FanHotkey` 热键助手；首次使用先去程序的设置安装服务。 |
+| `REDMI-G-PRO-2022-FanController-v1.2-Direct.zip` | **Direct 版**：单个程序，启动时弹 UAC，以管理员身份直接读写 EC / SMU；不需要安装服务。 |
 
-使用前需先安装 [PawnIO](https://pawnio.eu) 驱动。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
+两个包都是**框架依赖发布**：解压后各约 35 MB。目标电脑需要先装好 [.NET 8 桌面运行时（x64）](https://dotnet.microsoft.com/download/dotnet/8.0) 和 [Windows App Runtime 1.8 安装包](https://aka.ms/windowsappsdk/1.8/1.8.250907003/windowsappruntimeinstall-x64.exe)（72 MB），外加 [PawnIO](https://pawnio.eu) 驱动。缺运行时不用猜：程序启动时会弹中文提示，写清缺什么、点「是」直接下载安装包。压缩包里已带 PawnIOLib.dll、LpcIO.bin、RyzenSMU.bin，详见压缩包内的「使用说明.txt」。
 
 ## 目录
 
@@ -61,9 +64,30 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 # 输出：bin\direct\x64\Release\net8.0-windows10.0.19041.0\win-x64\FanUiDirect.exe 等
 ```
 
+### 发布（框架依赖）
+
+发布产物约 35 MB，目标机需预装 .NET 8 桌面运行时（x64）与 Windows App Runtime 1.8：
+
+```powershell
+cd FanWinUI
+dotnet publish FanWinUI.csproj -c Release -r win-x64 --self-contained false -p:PublishDir=..\out\Service\
+dotnet publish FanWinUI.csproj -c Release -r win-x64 --self-contained false -p:Variant=Direct `
+    -p:BaseIntermediateOutputPath=obj\direct\ -p:PublishDir=..\out\Direct\
+cd ..
+dotnet publish FanService\FanService.csproj -c Release -r win-x64 --self-contained false -p:PublishDir=..\out\Service\
+dotnet publish FanHotkey\FanHotkey.csproj -c Release -r win-x64 --self-contained false -p:PublishDir=..\out\Service\
+```
+
+`dotnet publish` 不会复制 `App.xbf` / `MainWindow.xbf`（它们在 `obj\<配置>\…\win-x64\` 下由 XAML 编译器生成），
+打包时要手动从那里拷到程序目录，否则启动会 `XamlParseException`。
+
+> 自包含发布（`-p:WindowsAppSDKSelfContained=true`）体积约 172 MB / 101 MB，试过但放弃了：
+> 自包含模式下 MRT 只认程序目录里的 `resources.pri`，要把 `<AssemblyName>.pri` 复制成 `resources.pri`
+> 才能找到 `themeresources.xaml`。用户反馈太大，v1.2 起回到框架依赖。
+
 ## 运行时文件
 
-发布目录需要以下运行时文件（发布包已自带；自己构建时从 `dist` 或 PawnIO 安装目录取）：
+发布目录需要以下运行时文件（`dotnet publish` 会给一部分，其余从 `dist` 或 PawnIO 安装目录取）：
 
 - 界面运行时：`App.xbf`、`MainWindow.xbf`、`Microsoft.WinUI.dll`、`Microsoft.Windows.SDK.NET.dll`、
   `Microsoft.WindowsAppRuntime.Bootstrap.dll`、`Microsoft.WindowsAppRuntime.Bootstrap.Net.dll`、
@@ -72,7 +96,9 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
   `LpcIO.bin`（PawnIO 的 LpcIO 模块）、`RyzenSMU.bin`（PawnIO 官方 RyzenSMU 模块）
 - Service另有：`FanService.*`、`FanHotkey.*`、`安装服务.bat` / `install-service.ps1`、`安装热键.bat` / `install-hotkey.ps1`
 
-前置：安装 [PawnIO](https://pawnio.eu) 驱动。
+前置：[.NET 8 桌面运行时（x64）](https://dotnet.microsoft.com/download/dotnet/8.0)、
+[Windows App Runtime 1.8 安装包](https://aka.ms/windowsappsdk/1.8/1.8.250907003/windowsappruntimeinstall-x64.exe)（72 MB，双击即装）、[PawnIO](https://pawnio.eu) 驱动。
+缺前两个时程序启动会弹中文提示并给出下载地址（Windows App Runtime 那一步点「是」直接打开下载页）。
 内核通过 `PawnIOLib` 的 `ioctl_pio_inb/outb` 访问 EC 端口 0x4E/0x4F（0x2E/0x2F 索引）以及 RyzenSMU 模块。
 
 ## 两个版本的差异
@@ -81,20 +107,6 @@ dotnet build FanWinUI.csproj -c Release -p:Platform=x64 -p:Variant=Direct `
 - Direct：单 exe，启动需 UAC（管理员）。开机自启可选「不弹 UAC」（计划任务 ONLOGON + Highest）或「弹 UAC」（HKCU Run）。
 - 两版设置页都有「运行诊断」（`FanWinUI\Services\Diagnostics.cs`），逐项检查并给出解决步骤；诊断报告会带上机型 / 主板、BIOS 版本、EC 固件版本、Windows 版本、显卡驱动、PawnIO 版本和当前 EC 映射，旁边有「清空诊断」按钮。
 - 业务内核完全同一份代码（`FanService\Kernel` / `FanService\Shared`），行为一致。
-
-## 更新
-
-**v1.1**
-
-- EC 温度 / 风扇转速地址不再写死：首次启动会自动用 BIOS WMI 的读数当标尺，只读扫描 EC，把校准结果写进程序目录的 `ec-map.txt`。
-- 设置页新增「EC 自动校准」按钮（手动重校）；诊断会提示 EC 链路是否已校准。
-- 设置页诊断区新增「清空诊断」按钮。
-- 诊断信息更详细：机型 / 主板、BIOS 版本、EC 固件版本、Windows 版本、显卡驱动、PawnIO 版本、EC 映射。
-- 解决「EC 通了但读不到温度」「目标转速为0或过于离谱」之类的异常读数。
-
-**v1.0**
-
-- 首个版本。
 
 ## 注意
 

@@ -4,18 +4,21 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>FanUi</RootNamespace>
-    <Version>1.1</Version>
+    <Version>1.2</Version>
     <ApplicationManifest Condition="'$(Variant)' != 'Direct'">app.manifest</ApplicationManifest>
     <ApplicationManifest Condition="'$(Variant)' == 'Direct'">app.direct.manifest</ApplicationManifest>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
+    <!-- 入口点自己写在 Program.cs：先检查 Windows App Runtime 1.8，缺了给人话提示 -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- 框架依赖：WinUI 运行时用机器上装的 Windows App Runtime 1.8，程序目录只放自己的东西（约 10 MB） -->
     <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
     <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
-    <EnableMsixTooling>false</EnableMsixTooling>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- Variant=Direct 构建「Direct（管理员）」：同一套界面源码 + 内嵌 FanCore 内核。 -->
     <AssemblyName Condition="'$(Variant)' != 'Direct'">FanUi</AssemblyName>
@@ -33,6 +36,7 @@
 
   <ItemGroup>
     <None Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 发版不带模板自带的示例图（界面里被下面的卡片盖住，看不见） -->
   </ItemGroup>
 
   <!-- Direct：用 FanService 的内核/共享实现替换管道代理（RemoteFanCtrl/FanPipe）。 -->
@@ -41,4 +45,19 @@
     <Compile Include="..\FanService\Kernel\*.cs" Link="Kernel\%(Filename)%(Extension)" />
     <Compile Include="..\FanService\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!--
+    自包含发布（-p:WindowsAppSDKSelfContained=true）时，WinUI 用 ms-appx:///Microsoft.UI.Xaml/...
+    取主题资源，找的是程序目录下名为 resources.pri 的文件；而 XAML 编译器产出的是 <AssemblyName>.pri。
+    这里补一份同内容副本，否则启动就报 Cannot locate resource .../themeresources.xaml。
+  -->
+  <Target Name="CopyPriAsResources" AfterTargets="Build"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and Exists('$(TargetDir)$(AssemblyName).pri')">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri" DestinationFiles="$(TargetDir)resources.pri" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyPriAsResourcesOnPublish" AfterTargets="Publish"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and Exists('$(PublishDir)$(AssemblyName).pri')">
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).pri" DestinationFiles="$(PublishDir)resources.pri" SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

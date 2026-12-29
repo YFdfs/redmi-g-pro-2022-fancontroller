@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using Microsoft.UI.Xaml;
 
@@ -12,8 +12,11 @@ namespace FanUi
         {
             try
             {
+                string text = ex?.ToString() ?? "";
+                for (var ie = (ex as Exception)?.InnerException; ie != null; ie = ie.InnerException)
+                    text += "\r\n  [inner] " + ie.GetType().FullName + ": " + ie.Message;
                 System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fanui-crash.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + tag + " " + ex + "\r\n");
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + tag + " " + text + "\r\n");
             }
             catch { }
         }
@@ -21,7 +24,13 @@ namespace FanUi
         public App()
         {
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Crash("domain", e.ExceptionObject);
-            this.UnhandledException += (s, e) => Crash("xaml", e.Exception?.ToString() + " | " + e.Message);
+            this.UnhandledException += (s, e) =>
+            {
+                Crash("xaml", e.Exception?.ToString() + " | " + e.Message);
+                e.Handled = true;
+                // 界面资源类错误说明窗口建不起来，留在内存里只是个没窗口的空壳；其它异常继续跑。
+                if (Program.CrashDialog(e.Exception, "界面")) System.Environment.Exit(1);
+            };
             // 工作目录锁在程序目录（配置和数据文件都按当前目录找）
             try { System.IO.Directory.SetCurrentDirectory(AppContext.BaseDirectory); } catch { }
             try
@@ -29,7 +38,7 @@ namespace FanUi
                 this.InitializeComponent();
                 this.RequestedTheme = ApplicationTheme.Dark;
             }
-            catch (Exception ex) { Crash("ctor", ex); throw; }
+            catch (Exception ex) { Crash("ctor", ex); Program.CrashDialog(ex, "界面初始化"); System.Environment.Exit(1); }
         }
 
         private static Mutex _mutex;
@@ -37,6 +46,17 @@ namespace FanUi
 
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
+            // 冒烟测试：只验证 WinUI 运行时能否起窗口，不加载本程序的 XAML（FANUI_SMOKE=1）
+            if (System.Environment.GetEnvironmentVariable("FANUI_SMOKE") == "1")
+            {
+                var plain = new Window();
+                plain.Content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = "smoke ok", FontSize = 24, Margin = new Thickness(24) };
+                plain.Activate();
+                try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fanui-start.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " smoke window shown\r\n"); } catch { }
+                return;
+            }
+
             bool createdNew;
             try
             {
@@ -80,7 +100,13 @@ namespace FanUi
                 th.IsBackground = true;
                 th.Start();
             }
-            catch (Exception ex) { Crash("launch", ex); throw; }
+            catch (Exception ex)
+            {
+                Crash("launch", ex);
+                Program.Error("窗口创建失败：\r\n\r\n" + ex.GetType().Name + "\r\n" + ex.Message
+                    + "\r\n\r\n详情见程序目录下的 fanui-crash.log。");
+                throw;
+            }
         }
     }
 }

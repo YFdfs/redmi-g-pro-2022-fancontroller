@@ -1,4 +1,4 @@
-﻿<Window
+<Window
     x:Class="FanUi.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -308,7 +308,25 @@
                     <TextBlock Grid.Row="0" Text="首页" FontSize="26" FontWeight="SemiBold"
                                Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
 
+
                     <ScrollViewer x:Name="HomeScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <!-- 右侧留出滚动条的位置，否则最右侧的卡片边缘会被滚动条压住 -->
+                    <Grid Padding="0,0,18,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- 不在适配范围的机器（别的品牌 / 没有 Bitland WMI）：卡片全收，只留这一条说明 -->
+                    <Border x:Name="ScopeNotice" Grid.Row="0" Visibility="Collapsed"
+                            Style="{StaticResource CardStyle}" Padding="18,14,18,16" Margin="0,0,0,14">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="TxtScopeNotice" Text="此机器不在程序适配范围"
+                                       FontSize="15" FontWeight="SemiBold" Foreground="#E06666" TextWrapping="Wrap" />
+                            <TextBlock FontSize="12" Opacity="0.9" TextWrapping="Wrap" Foreground="{ThemeResource TextMain}"
+                                       Text="本程序只适配 Bitland 方案固件的 Redmi G 2022（锐龙版 / 酷睿版）。这台机器既没有可用的 EC 地址，也没有提供 Bitland WMI 接口，两个数据源都取不到，所以不显示任何监控数据。" />
+                        </StackPanel>
+                    </Border>
+                    <Grid x:Name="HomeBody" Grid.Row="1">
                     <Grid x:Name="LeftStack" RowSpacing="14" ColumnSpacing="20">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -634,7 +652,7 @@
                         <!-- 右下：性能模式 → 风扇模式 -->
                         <Grid Grid.Row="1" Grid.Column="1">
                             <StackPanel VerticalAlignment="Top">
-                            <Border MinHeight="135" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
+                            <Border x:Name="CardPerf" MinHeight="135" Style="{StaticResource CardStyle}" Padding="18,12,18,12">
                                 <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -754,6 +772,8 @@
                             </StackPanel>
                         </Grid>
                     </Grid>
+                    </Grid>
+                    </Grid>
                     </ScrollViewer>
                 </Grid>
 
@@ -853,8 +873,21 @@
                                Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
 
                     <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Margin="0,0,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Spacing="10">
+                        <!-- 右侧留出滚动条的位置，否则右对齐的按钮会被滚动条压住 -->
+                        <StackPanel Spacing="10" Padding="0,0,18,0">
 
+                            <!-- 不适配的机器：只留这条说明 + 关于 + 退出程序，其余全部收起 -->
+                            <Border x:Name="ScopeNoticeSet" Visibility="Collapsed"
+                                    Style="{StaticResource CardStyle}" Padding="18,14,18,16" Margin="0,0,0,6">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="此机器不在程序适配范围"
+                                               FontSize="15" FontWeight="SemiBold" Foreground="#E06666" TextWrapping="Wrap" />
+                                    <TextBlock FontSize="12" Opacity="0.9" TextWrapping="Wrap" Foreground="{ThemeResource TextMain}"
+                                               Text="本程序只适配 Bitland 方案固件的 Redmi G 2022（锐龙版 / 酷睿版）。这台机器既没有可用的 EC 地址，也没有提供 Bitland WMI 接口，两个数据源都取不到，所以不显示任何监控数据。" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel x:Name="SettingsRunBlock" Spacing="10">
                             <!-- 运行 -->
                             <TextBlock Text="运行" Style="{StaticResource CardTitle}" />
                             <Grid ColumnSpacing="12">
@@ -880,6 +913,29 @@
                                     <TextBlock Text="不弹 UAC — 计划任务以最高权限静默启动（推荐）" FontSize="12" TextWrapping="Wrap" />
                                 </RadioButton>
                             </StackPanel>
+
+                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
+                            </StackPanel>
+
+                            <!-- 关于 -->
+                            <TextBlock Text="关于" Style="{StaticResource CardTitle}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtAboutVer" Style="{StaticResource CaptionText}" Text="REDMI G PRO 2022 FanController" />
+                                    <TextBlock x:Name="TxtUpdateHint" Visibility="Collapsed" FontSize="11" Margin="0,3,0,0"
+                                               Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <Button x:Name="BtnRepoLink" Content="项目链接" Height="32" MinWidth="100"
+                                            Style="{StaticResource PillButton}" Click="OnOpenRepoLink" />
+                                    <Button x:Name="BtnReleaseLink" Content="更新链接" Height="32" MinWidth="100"
+                                            Style="{StaticResource PillButton}" Click="OnOpenReleaseLink" />
+                                </StackPanel>
+                            </Grid>
 
                             <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
 
@@ -908,6 +964,7 @@
 
                             <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
 
+                            <StackPanel x:Name="SettingsDiagBlock" Spacing="10">
                             <!-- 诊断 -->
                             <TextBlock Text="诊断" Style="{StaticResource CardTitle}" />
                             <Grid ColumnSpacing="12">
@@ -930,8 +987,14 @@
                             <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18"
                                        Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                        Margin="0,8,0,0" />
-                            <Button x:Name="BtnDiagCopy" Visibility="Collapsed" Content="复制诊断结果" Height="30" MinWidth="120"
-                                    Style="{StaticResource PillButton}" Click="OnCopyDiag" Margin="0,6,0,0" HorizontalAlignment="Left" />
+                            <StackPanel x:Name="DiagRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="10"
+                                        Margin="0,6,0,0" HorizontalAlignment="Left">
+                                <Button x:Name="BtnDiagCopy" Content="复制诊断结果" Height="30" MinWidth="120"
+                                        Style="{StaticResource PillButton}" Click="OnCopyDiag" />
+                                <Button x:Name="BtnEvents" Content="事件记录" Height="30" MinWidth="96"
+                                        Style="{StaticResource PillButton}" Click="OnOpenEvents" />
+                            </StackPanel>
+                            </StackPanel>
                             <!-- 代码仍在引用、界面上不再显示的旧控件 -->
                             <StackPanel Visibility="Collapsed">
                                 <TextBlock x:Name="TxtSetAuto" Text="--" />
