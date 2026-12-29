@@ -6,8 +6,8 @@ CPU 睿频控制工具（WinUI 3 / .NET 8）。
 
 | 机器 | 支持程度 |
 | --- | --- |
-| Redmi G PRO 2022 锐龙版（Ryzen 7 6800H / RTX 3060） | 完整功能 |
-| Redmi G PRO 2022 酷睿版（i7-12650H / RTX 3060） | 仅支持基础功能，无控制风扇功能 |
+| Redmi G PRO 2022 锐龙版 | 完整功能 |
+| Redmi G PRO 2022 酷睿版 | 仅支持基础功能，无控制风扇功能 |
 
 ![首页（主界面）](docs/screenshot.png)
 
