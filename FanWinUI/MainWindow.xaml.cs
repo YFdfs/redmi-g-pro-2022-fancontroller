@@ -192,6 +192,9 @@ namespace FanUi
 
             _coreOk = InitCore();
             ApplyPlatformUi();
+            // 重启后界面上的「安静/性能」只是从 ini 恢复了变量，内核却是从 FanSetting.cfg 读的旧曲线：
+            // 按记住的档位重新套一次，界面显示的档位和内核实跑的曲线才对得上。
+            if (_coreOk) ApplyFanPreset(_presetMode);
 
             BuildTimers();
             UpdateAll();
@@ -1081,9 +1084,9 @@ namespace FanUi
             _events.Sample(string.Format("{0} cpu={1} gpu={2} fan={3}/{4} goal={5}/{6} pkg={7} gpuW={8} perf={9} fanMode={10}",
                 DateTime.Now.ToString("HH:mm:ss"), _tCpu, _tGpu, _tFan1, _tFan2, _fan1Goal, _fan2Goal,
                 (int)_tCpuW, (int)_tGpuW, _perfMode, _presetMode));
-            if (_tCpu >= 90) FireEvent("CPU 温度过高", string.Format("CPU {0} °C，风扇 {1}/{2} RPM", _tCpu, _tFan1, _tFan2));
-            else if (_tGpu >= 87) FireEvent("GPU 温度过高", string.Format("GPU {0} °C，风扇 {1}/{2} RPM", _tGpu, _tFan1, _tFan2));
-            if (_tFan1 <= 0 && _tFan2 <= 0 && _tCpu >= 70) FireEvent("风扇停转", string.Format("CPU {0} °C，两路转速都是 0", _tCpu));
+            // 这台机器满载 90°C 以上是常态，温度过高不再记快照。
+            // 「风扇停转」只在新鲜数据下判断：收在托盘时没调 PollDisplayOnly，转速还是上一轮的 0，会误报。
+            if (_uiVisible && _tFan1 <= 0 && _tFan2 <= 0 && _tCpu >= 70) FireEvent("风扇停转", string.Format("CPU {0} °C，两路转速都是 0", _tCpu));
 
             // 收进托盘时窗口根本不可见：不做帧动画、不刷文本，直接让平滑值跟上目标值。
             // 重新显示时下一次采样会把所有数字补上。
@@ -1777,6 +1780,7 @@ namespace FanUi
                     {
                         // 服务重启后内核是「未初始化」：用新的连接重新初始化，否则界面会一直显示 --
                         _coreOk = InitCore();
+                        if (_coreOk) ApplyFanPreset(_presetMode);
                         if (_coreOk) { SetStatus("服务已安装并启动", false); SvcMsg("已安装并启动：后台服务 + 热键助手（FanHotkey）。", false); }
                         else { SetStatus("服务已安装，但内核还没连上：等一两秒再点「开始诊断」", true); SvcMsg("服务已安装，但内核还没连上：等一两秒再点「开始诊断」。", true); }
                     }
@@ -1830,7 +1834,8 @@ namespace FanUi
             int n = FanCtrl.Core.ReloadSettingCfgFromDisk();
             if (n < 0) { SetStatus("读不到 FanSetting.cfg", warn: true); return; }
             try { _cfgStamp = File.GetLastWriteTimeUtc(Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg")); } catch { }
-            Curve.SetValues(LoadCurve());
+            // 重新载入后按当前档位再套一次：重载的是 cfg 里的曲线，别让界面上选着的档位名不副实
+            ApplyFanPreset(_presetMode);
             _curveDirty = false;
             RefreshApplyButton();
             SetStatus($"已从 cfg 重新载入 {n} 档", warn: false);
@@ -1863,6 +1868,15 @@ namespace FanUi
                     cfg.SetFanRpm(1, 13 - i, vals[i]);
                 }
                 cfg.WriteToCoreGlobals();
+                // 同时把这条曲线写回 FanSetting.cfg：否则下次启动内核读到的还是上一次「应用曲线」留下的旧档位，
+                // 而界面仍然显示「性能」——就是 49°C 却 6000 RPM 的那种对不上。
+                try
+                {
+                    string werr = "";
+                    FanCtrl.Core.WriteCurveToSettingCfg(ref werr);
+                    _cfgStamp = File.GetLastWriteTimeUtc(Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg"));
+                }
+                catch { }
                 Curve.SetValues(vals);
                 _autoRun = true;
                 SetStatus(mode == 1 ? "已切到性能曲线" : "已切回自定义曲线", warn: false);
