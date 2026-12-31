@@ -15,7 +15,9 @@ namespace FanUi
                 string text = ex?.ToString() ?? "";
                 for (var ie = (ex as Exception)?.InnerException; ie != null; ie = ie.InnerException)
                     text += "\r\n  [inner] " + ie.GetType().FullName + ": " + ie.Message;
-                System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fanui-crash.log"),
+                string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "log");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "crash.log"),
                     DateTime.Now.ToString("HH:mm:ss.fff") + " " + tag + " " + text + "\r\n");
             }
             catch { }
@@ -52,8 +54,7 @@ namespace FanUi
                 var plain = new Window();
                 plain.Content = new Microsoft.UI.Xaml.Controls.TextBlock { Text = "smoke ok", FontSize = 24, Margin = new Thickness(24) };
                 plain.Activate();
-                try { System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fanui-start.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " smoke window shown\r\n"); } catch { }
+                try { Program.Log("smoke window shown"); } catch { }
                 return;
             }
 
@@ -103,8 +104,7 @@ namespace FanUi
             catch (Exception ex)
             {
                 Crash("launch", ex);
-                Program.Error("窗口创建失败：\r\n\r\n" + ex.GetType().Name + "\r\n" + ex.Message
-                    + "\r\n\r\n详情见程序目录下的 fanui-crash.log。");
+                Program.CrashDialog(ex, "窗口创建");
                 throw;
             }
         }

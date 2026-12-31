@@ -165,9 +165,9 @@ namespace FanUi.Services
             // ---------- 异常事件快照 ----------
             try
             {
-                string evDir = Path.Combine(dir, "events");
+                string evDir = Path.Combine(dir, "log", "events");
                 var evFiles = Directory.Exists(evDir)
-                    ? new DirectoryInfo(evDir).GetFiles("*.txt")
+                    ? new DirectoryInfo(evDir).GetFiles("*.log")
                     : new FileInfo[0];
                 if (evFiles.Length == 0)
                     sb.AppendLine("异常事件：无");
@@ -322,11 +322,11 @@ namespace FanUi.Services
             }
             catch { return false; }
         }
-        /// <summary>设置页「EC 自动校准」按钮：走当前变体的 FanCtrl 门面。</summary>
+        /// <summary>设置页「风扇控制校准」按钮：走当前变体的 FanCtrl 门面。</summary>
         public static string CalibrateEc()
         {
             try { return FanCtrl.Core.AutoCalibrateEc(); }
-            catch (Exception ex) { return "EC 自动校准出错：" + ex.Message; }
+            catch (Exception ex) { return "风扇控制校准出错：" + ex.Message; }
         }
 
     }

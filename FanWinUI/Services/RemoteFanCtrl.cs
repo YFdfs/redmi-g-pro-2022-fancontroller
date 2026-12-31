@@ -58,6 +58,7 @@ namespace FanCtrl
         public static string StatusText => (string)FanPipe.Call("core.statusText") ?? "";
 
         public static void SetTempSource(int mode) => FanPipe.Call("core.setTempSource", new JsonObject { ["mode"] = mode });
+        public static void SetUnified(bool on) => FanPipe.Call("core.setUnified", new JsonObject { ["on"] = on });
 
         public static void PumpControl() => FanPipe.Call("core.pumpControl");
 

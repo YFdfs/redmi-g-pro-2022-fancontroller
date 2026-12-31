@@ -26,7 +26,7 @@ namespace FanUi.Services
 
         public EventLog()
         {
-            Dir = Path.Combine(AppContext.BaseDirectory, "events");
+            Dir = Path.Combine(AppContext.BaseDirectory, "log", "events");
         }
 
         /// <summary>每次采样调用一次：环形缓冲一直滚动，有正在写的快照就续写。</summary>
@@ -55,7 +55,7 @@ namespace FanUi.Services
             try
             {
                 Directory.CreateDirectory(Dir);
-                string name = now.ToString("yyyyMMdd-HHmmss") + "-" + Safe(kind) + ".txt";
+                string name = now.ToString("yyyyMMdd-HHmmss") + "-" + Safe(kind) + ".log";
                 _writerPath = Path.Combine(Dir, name);
                 _writer = new StreamWriter(_writerPath, false) { AutoFlush = true };
                 _writer.WriteLine("# REDMI G PRO 2022 FanController · 异常事件快照");

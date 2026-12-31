@@ -23,6 +23,8 @@ namespace FanService
                     lock (Program.CoreGate) return JsonValue.Create(FanService.Kernel.FanCore.StatusText ?? "");
                 case "core.setTempSource":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.SetTempSource((int)a["mode"]); return null; }
+                case "core.setUnified":
+                    lock (Program.CoreGate) { FanService.Kernel.FanCore.SetUnified((bool)a["on"]); return null; }
                 case "core.pumpControl":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.PumpControl(); return null; }
                 case "core.overrideHotBand":

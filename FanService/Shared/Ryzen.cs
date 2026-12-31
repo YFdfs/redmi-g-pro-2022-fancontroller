@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -233,6 +233,15 @@ namespace FanUi.Services
 
         private static float F(byte[] b, int off) => BitConverter.ToSingle(b, off);
 
+        // 开机初期 SMU 的 PM 表可能还是未初始化的垃圾（1e38、NaN 这类）。原样拿去显示，
+        // 「封装功耗」就会渲染成一长串数字，把卡片撑破。明显不可能的读数一律当无效（-1）。
+        private static float Sane(byte[] b, int off, float max)
+        {
+            float v = F(b, off);
+            if (float.IsNaN(v) || float.IsInfinity(v) || v < 0f || v > max) return -1f;
+            return v;
+        }
+
         public static Info Read(bool refresh = true)
         {
             if (!Init())
@@ -250,16 +259,16 @@ namespace FanUi.Services
 
             var i = new Info
             {
-                StapmLimit = F(t, 0x00),
-                StapmValue = F(t, 0x04),
-                FastLimit = F(t, 0x08),
-                FastValue = F(t, 0x0C),
-                SlowLimit = F(t, 0x10),
-                SlowValue = F(t, 0x14),
-                TctlLimit = F(t, 0x40),
-                TctlValue = F(t, 0x44),
+                StapmLimit = Sane(t, 0x00, 500f),
+                StapmValue = Sane(t, 0x04, 500f),
+                FastLimit = Sane(t, 0x08, 500f),
+                FastValue = Sane(t, 0x0C, 500f),
+                SlowLimit = Sane(t, 0x10, 500f),
+                SlowValue = Sane(t, 0x14, 500f),
+                TctlLimit = Sane(t, 0x40, 130f),
+                TctlValue = Sane(t, 0x44, 130f),
             };
-            if (t.Length > 0x60) i.SkinValue = F(t, 0x5C);
+            if (t.Length > 0x60) i.SkinValue = Sane(t, 0x5C, 130f);
             return i;
         }
 

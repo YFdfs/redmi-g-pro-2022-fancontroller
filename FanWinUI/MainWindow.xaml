@@ -748,21 +748,61 @@
                                                         <RowDefinition Height="Auto" />
                                                     </Grid.RowDefinitions>
 
-                                                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,6">
-                                                        <TextBlock Text="拖动圆点改转速 · 一条曲线管两个风扇" FontSize="11.5"
-                                                                   Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
-                                                    </StackPanel>
+                                                    <Grid Grid.Row="0" Margin="0,0,0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Grid.Resources>
+                                                            <!-- 曲线模式开关是自绘的：WinUI 原生 ToggleSwitch 右侧的空白 content 位会多占一截，
+                                                                 导致「同时控制」「独立控制」两边间距永远对不齐。 -->
+                                                        </Grid.Resources>
+                                                        <TextBlock x:Name="TxtCurveLead" Grid.Column="0" Text="拖动圆点改转速" FontSize="11.5"
+                                                                   Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                                    HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <TextBlock Text="同时控制" FontSize="11.5"
+                                                                       Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                                            <Button x:Name="BtnCurveMode" Style="{StaticResource PillButton}"
+                                                                    Width="40" Height="26" MinWidth="0" Padding="0" BorderThickness="0"
+                                                                    Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                    Click="OnCurveSplit"
+                                                                    ToolTipService.ToolTip="白点在左：两个风扇共用一条曲线；白点在右：每个风扇各一条曲线">
+                                                                <Grid Width="40" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Border CornerRadius="10" Background="{ThemeResource AccentMain}" />
+                                                                    <Ellipse x:Name="CurveModeKnob" Width="12" Height="12" Fill="#FFFFFF"
+                                                                             HorizontalAlignment="Left" Margin="4,0,0,0" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                            </Button>
+                                                            <TextBlock Text="独立控制" FontSize="11.5"
+                                                                       Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Grid>
 
-                                                    <ctl:CurveEditor x:Name="Curve" Grid.Row="1" MinHeight="280" />
+                                                    <Grid Grid.Row="1">
+                                                        <ctl:CurveEditor x:Name="Curve" MinHeight="280" />
+                                                        <ctl:CurveEditor x:Name="Curve2" MinHeight="280" Visibility="Collapsed" />
+                                                    </Grid>
 
                                                     <TextBlock x:Name="TxtCurveHint" Grid.Row="2" Margin="2,8,2,2" FontSize="11.5" LineHeight="18"
                                                                Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
-                                                               Text="纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。&#10;最右的 95°C 点由核心固定 5000 RPM（灰色虚线，不可拖）。&#10;改完曲线，点【应用曲线】才生效。" />
+                                                               Text="纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。&#10;最右的 ≥95 °C 档由核心固定 6000 RPM（空心灰点，不可拖）。&#10;改完曲线，点【应用曲线】才生效。" />
 
-                                                    <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,10,0,0">
-                                                        <Button x:Name="BtnApply" Content="应用曲线" Height="34" MinWidth="118"
+                                                    <Grid Grid.Row="3" Margin="0,10,0,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel x:Name="FanPick" Grid.Column="0" Orientation="Horizontal" Spacing="8"
+                                                                    VerticalAlignment="Center" Visibility="Collapsed">
+                                                            <Button x:Name="BtnFan1" Content="风扇 1" Style="{StaticResource PillButton}" Height="30"
+                                                                    FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="0" />
+                                                            <Button x:Name="BtnFan2" Content="风扇 2" Style="{StaticResource PillButton}" Height="30"
+                                                                    FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="1" />
+                                                        </StackPanel>
+                                                        <Button x:Name="BtnApply" Grid.Column="1" Content="应用曲线" Height="34" MinWidth="118"
                                                                 Style="{StaticResource SolidButton}" Click="OnApplyCurve" />
-                                                    </StackPanel>
+                                                    </Grid>
                                                 </Grid>
                                             </Border>
                                         </Grid>
@@ -946,7 +986,7 @@
                                         Style="{StaticResource PillButton}" Click="OnReloadCfg" />
                                 <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
                                         Style="{StaticResource PillButton}" Click="OnExit" />
-                                <Button x:Name="BtnEcCal" Content="EC 自动校准" Height="32" MinWidth="100"
+                                <Button x:Name="BtnEcCal" Content="风扇控制校准" Height="32" MinWidth="100"
                                         Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
                             </StackPanel>
 
@@ -984,6 +1024,9 @@
                                             Style="{StaticResource PillButton}" Click="OnRunDiag" />
                                 </StackPanel>
                             </Grid>
+                            <TextBlock x:Name="TxtEcMap" Margin="0,2,0,0" FontSize="11.5" LineHeight="18"
+                                       Foreground="{ThemeResource TextDim}" TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True" Text="EC 映射：" />
                             <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18"
                                        Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                                        Margin="0,8,0,0" />

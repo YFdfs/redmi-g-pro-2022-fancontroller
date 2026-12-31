@@ -31,6 +31,7 @@ namespace FanCtrl
         public static string StatusText { get { lock (Gate) return FanService.Kernel.FanCore.StatusText ?? ""; } }
 
         public static void SetTempSource(int mode) { lock (Gate) FanService.Kernel.FanCore.SetTempSource(mode); }
+        public static void SetUnified(bool on) { lock (Gate) FanService.Kernel.FanCore.SetUnified(on); }
 
         public static void PumpControl() { lock (Gate) FanService.Kernel.FanCore.PumpControl(); }
 

@@ -13,6 +13,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace FanService.Kernel
 {
@@ -71,6 +72,7 @@ namespace FanService.Kernel
         private static CoreStatus _status = CoreStatus.NotInitialised;
         private static string _detail = "";
         private static int _tempSource;
+        private static bool _unified;   // true = 一条曲线管两个风扇（两路同温同速）
         private static bool _autoRun;
         private static bool _intel;        // 酷睿版：没有 EC 读写入口，只走 BIOS WMI 监控
         private static bool _outOfScope;   // 酷睿版里 WMI 接口也不在（别的品牌机器）→ 本程序不适配
@@ -84,6 +86,21 @@ namespace FanService.Kernel
         private static int _fan1Rpm, _fan2Rpm, _fan1Goal, _fan2Goal;
         private static int _set1, _set2;
 
+        // ---- EC 映射自检：地址漂了就用转速/温度看出来，然后自己找回来（不依赖 WMI 读数） ----
+        private static long _readyAtMs;          // 初始化完成时刻，前 5 秒不判
+        private static long _lastWatchMs;        // 上次自检时刻（每秒一次）
+        private static int _bigRpmStreak, _zeroRpmStreak, _tempBadStreak;
+        private static long _repairBlockUntilMs; // 修复失败后的冷却截止（10 分钟）
+        private static bool _repairing;
+        private static string _repairNote = "";
+        // 整块平移最常见（拆电池后 EC 复位把 0xC41C 那一片挪到 0x041C），偏移量正负都试一遍，
+        // 再配合“只挪温度”“只挪风扇块”两种半偏移。
+        private static readonly int[] RepairDeltas =
+        {
+            0xC000, -0xC000, 0x8000, -0x8000, 0x4000, -0x4000,
+            0x0100, -0x0100, 0x0040, -0x0040,
+        };
+
         private static string SettingPath => Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg");
 
         // EC 自动校准结果（ec-map.txt）：v1.1 起地址一律来自这里，代码里没有任何写死的 EC 坐标。
@@ -93,7 +110,7 @@ namespace FanService.Kernel
         private static ushort _calTemp1, _calTemp2, _calFanBase;
         private static bool Calibrated => _calTemp1 != 0 && _calFanBase != 0;
         private static string _calLog = "";
-        private static string EcMapPath => Path.Combine(AppContext.BaseDirectory, "ec-map.txt");
+        private static string EcMapPath => Path.Combine(AppContext.BaseDirectory, "ec-map.cfg");
         private static ushort TempAddr1 => _calTemp1;
         private static ushort TempAddr2 => _calTemp2;
         private static bool SameSensor => _calTemp1 == _calTemp2;
@@ -116,8 +133,10 @@ namespace FanService.Kernel
             {
                 if (_outOfScope) return OutOfScopeNote;
                 if (_intel) return "酷睿版：无 EC 映射（固件没有开放风扇读写）";
-                if (!Calibrated) return "未校准（没有 ec-map.txt）";
-                return "temp1=0x" + _calTemp1.ToString("X4") + " · temp2=0x" + _calTemp2.ToString("X4") + " · fanbase=0x" + _calFanBase.ToString("X4");
+                if (!Calibrated) return "未校准（没有 ec-map.cfg）";
+                string map = "temp1=0x" + _calTemp1.ToString("X4") + " · temp2=0x" + _calTemp2.ToString("X4") + " · fanbase=0x" + _calFanBase.ToString("X4");
+                if (_repairNote.Length > 0) map += "（" + _repairNote + "）";
+                return map;
             }
         }
 
@@ -185,6 +204,7 @@ namespace FanService.Kernel
                 {
                     try { AutoCalibrateEc(); } catch { }
                 }
+                _readyAtMs = Environment.TickCount64;
                 PollTempCore();
                 PollDisplayCore();
                 return _status;
@@ -227,6 +247,20 @@ namespace FanService.Kernel
 
         private static void PollTempCore()
         {
+            // 温度统一用 BIOS WMI 功能 9：CPU、GPU 各一个（和 EC 温度字节同源，GPU 也由它给出）。
+            try
+            {
+                int wf1, wf2, wcpu, wgpu;
+                if (FanUi.Services.MiWmi.GetFanTemp(out wf1, out wf2, out wcpu, out wgpu))
+                {
+                    if (wcpu > 0 && wcpu < 130) _temp1 = wcpu;
+                    if (wgpu > 0 && wgpu < 130) _temp2 = wgpu;
+                    return;
+                }
+            }
+            catch { }
+
+            // WMI 读不到时退回 EC 直读（原来那一路）。
             if (_calTemp1 == 0) return;
             _port.SetReadPhase(true);
             try
@@ -311,12 +345,17 @@ namespace FanService.Kernel
             _tempSource = mode;
         }
 
+        /// <summary>两路是否用同一条曲线（同一温度）。false = 每个风扇各跟自己的温度。</summary>
+        public static void SetUnified(bool on) => _unified = on;
+
         // ------------------------------------------------------------------------------------ 调速
         /// <summary>自动调速的一拍：10 次阶梯 + 高温档抬升。会临时把 _autoRun 置 true。</summary>
         public static void PumpControl()
         {
             if (_status != CoreStatus.Ready) return;
             if (_intel) return;
+
+            EcWatchdog();   // 一秒一次的廉价自检：映射漂了就靠转速/温度看出来
 
             _autoRun = true;
             try
@@ -343,6 +382,14 @@ namespace FanService.Kernel
                 // 原 autoControl(): 自己的传感器读到 0 时借另一个传感器的温度
                 int t1 = use1 == 0 ? use2 : use1;
                 int t2 = use2 == 0 ? use1 : use2;
+
+                // 「一条曲线管两个」：两路取同一个温度（取高的那个），转速就不会一个 6000 一个 3500。
+                if (_unified)
+                {
+                    int m = t1 > t2 ? t1 : t2;
+                    t1 = m; t2 = m;
+                    use1 = m; use2 = m;
+                }
 
                 for (int i = 0; i < 10; i++)
                 {
@@ -613,6 +660,13 @@ namespace FanService.Kernel
 
         private static void LoadEcMap()
         {
+            // 老版本叫 ec-map.txt：第一次跑新版时改名成 .cfg（配置文件统一用 ini/cfg）
+            try
+            {
+                string old = Path.Combine(AppContext.BaseDirectory, "ec-map.txt");
+                if (!File.Exists(EcMapPath) && File.Exists(old)) File.Move(old, EcMapPath);
+            }
+            catch { }
             if (!File.Exists(EcMapPath)) return;
             foreach (string raw in File.ReadAllLines(EcMapPath))
             {
@@ -621,10 +675,13 @@ namespace FanService.Kernel
                 int eq = line.IndexOf('=');
                 if (eq < 1) continue;
                 string k = line.Substring(0, eq).Trim().ToLowerInvariant();
-                int v = ParseCalNum(line.Substring(eq + 1));
-                if (k == "temp1" && v >= 0xC400 && v <= 0xC4FF) _calTemp1 = (ushort)v;
-                else if (k == "temp2" && v >= 0xC400 && v <= 0xC4FF) _calTemp2 = (ushort)v;
-                else if (k == "fanbase" && v >= 0xC800 && v <= 0xC8F2) _calFanBase = (ushort)v;
+                string val = line.Substring(eq + 1).Trim();
+                if (k == "repair") { _repairNote = val; continue; }   // 上次修复记录，跟映射一起存
+                int v = ParseCalNum(val);
+                // 地址不再限定在 0xC4xx / 0xC8xx：拆装电池后 EC 复位能把整块数据挪到 0x0xxx。
+                if (k == "temp1" && v > 0 && v <= 0xFFFF) _calTemp1 = (ushort)v;
+                else if (k == "temp2" && v > 0 && v <= 0xFFFF) _calTemp2 = (ushort)v;
+                else if (k == "fanbase" && v > 0 && v <= 0xFFF2) _calFanBase = (ushort)v;
                 // 旧版 v1.0 的 fandelta 行忽略：没有 fanbase 就当作未校准，启动时重新自动校准。
             }
         }
@@ -636,7 +693,163 @@ namespace FanService.Kernel
             sb.AppendLine("temp1=" + (_calTemp1 != 0 ? "0x" + _calTemp1.ToString("X4") : "0"));
             sb.AppendLine("temp2=" + (_calTemp2 != 0 ? "0x" + _calTemp2.ToString("X4") : "0"));
             sb.AppendLine("fanbase=" + (_calFanBase != 0 ? "0x" + _calFanBase.ToString("X4") : "0"));
+            if (_repairNote.Length > 0) sb.AppendLine("repair=" + _repairNote);
             File.WriteAllText(EcMapPath, sb.ToString(), new UTF8Encoding(false));
+        }
+
+        // ---- EC 映射自检 / 修复 ---------------------------------------------------------------
+        /// <summary>
+        /// 每秒一次的自检：多读 5 个 EC 字节（温度 1 + 两路转速 4），不碰 WMI。
+        /// 判据只用我们自己的写值和风扇转速线，WMI 只在真要修的时候当裁判。
+        /// </summary>
+        private static void EcWatchdog()
+        {
+            if (_status != CoreStatus.Ready || _intel || !Calibrated) return;
+            long now = Environment.TickCount64;
+            if (now - _readyAtMs < 5000) return;     // 刚启动读数还没稳
+            if (now - _lastWatchMs < 1000) return;   // 一秒一次
+            if (_repairing) return;
+            _lastWatchMs = now;
+
+            int t, r1, r2;
+            _port.SetReadPhase(true);
+            try
+            {
+                t = _port.Read(TempAddr1);
+                r1 = ReadRpm(A_Fan1RpmHi, A_Fan1RpmLo);
+                r2 = ReadRpm(A_Fan2RpmHi, A_Fan2RpmLo);
+            }
+            catch { return; }
+            finally { _port.SetReadPhase(false); }
+
+            // 实测上限约 5800/5600（60 档就是峰值，写 66/70 会被固件钳回 60），所以 >6500 必是垃圾字节；
+            // 0 值只在“我们确实要求它转”时才算数（曲线填 0 = 交还 EC，此时不判）。
+            bool tooBig = r1 > 6500 || r2 > 6500;
+            bool zeroWhileDriving = (_set1 >= 20 && r1 < 200) || (_set2 >= 20 && r2 < 200);
+            bool tempBad = t == 0 || t > 105;        // 0xFF / 0xFFFF 也落在这里
+
+            _bigRpmStreak = tooBig ? _bigRpmStreak + 1 : 0;
+            _zeroRpmStreak = zeroWhileDriving ? _zeroRpmStreak + 1 : 0;
+            _tempBadStreak = tempBad ? _tempBadStreak + 1 : 0;
+
+            if (_bigRpmStreak < 3 && _tempBadStreak < 3 && _zeroRpmStreak < 5) return;
+            _bigRpmStreak = _zeroRpmStreak = _tempBadStreak = 0;
+            if (Environment.TickCount64 < _repairBlockUntilMs) return;   // 刚失败过，冷却中
+            TryRepairEcMap();
+        }
+
+        /// <summary>候选地址上读一组值，结构对得上才认（温度 ±3°C、转速 ±250 RPM）。</summary>
+        private static bool MapLooksRight(ushort temp, ushort fanbase, int wcpu, int wf1, int wf2,
+                                          out int t1, out int r1, out int r2)
+        {
+            t1 = r1 = r2 = 0;
+            _port.SetReadPhase(true);
+            try
+            {
+                t1 = _port.Read(temp);
+                r1 = ReadRpm(fanbase, (ushort)(fanbase + 1));
+                r2 = ReadRpm((ushort)(fanbase + 2), (ushort)(fanbase + 3));
+            }
+            catch { return false; }
+            finally { _port.SetReadPhase(false); }
+
+            if (t1 < 15 || t1 > 110) return false;
+            if (Math.Abs(t1 - wcpu) > 3) return false;
+            if (wf1 > 0 && Math.Abs(r1 - wf1) > 250) return false;
+            if (wf2 > 0 && Math.Abs(r2 - wf2) > 250) return false;
+            return true;
+        }
+
+        private static void RepairLog(string text)
+        {
+            try
+            {
+                string dir = Path.Combine(AppContext.BaseDirectory, "log");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "ec-repair.log"), text, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private static bool TryRepairEcMap()
+        {
+            if (_repairing) return false;
+            _repairing = true;
+            var sb = new StringBuilder();
+            sb.AppendLine("[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] 自检：EC 映射可疑，开始试探");
+            bool ok = false;
+            try
+            {
+                int wf1, wf2, wcpu, wgpu;
+                if (!FanUi.Services.MiWmi.GetFanTemp(out wf1, out wf2, out wcpu, out wgpu) || wcpu <= 0)
+                {
+                    sb.AppendLine("  BIOS WMI 拿不到参考值，跳过自动修复");
+                }
+                else
+                {
+                    sb.AppendLine("  WMI 参考：CPU " + wcpu + "°C · GPU " + wgpu + "°C · 风扇 " + wf1 + "/" + wf2 + " RPM");
+                    ushort oldT = _calTemp1, oldT2 = _calTemp2, oldF = _calFanBase;
+                    foreach (int d in RepairDeltas)
+                    {
+                        for (int mode = 0; mode < 3 && !ok; mode++)
+                        {
+                            int to = mode == 1 ? 0 : d;
+                            int fo = mode == 2 ? 0 : d;
+                            int t = oldT + to, f = oldF + fo;
+                            if (t <= 0 || t > 0xFFFF || f <= 0 || f > 0xFFF2) continue;
+                            if (t == oldT && f == oldF) continue;
+                            int t1, r1, r2;
+                            if (!MapLooksRight((ushort)t, (ushort)f, wcpu, wf1, wf2, out t1, out r1, out r2)) continue;
+                            sb.AppendLine("  候选 temp 0x" + t.ToString("X4") + " / fanbase 0x" + f.ToString("X4")
+                                + " → " + t1 + "°C · " + r1 + "/" + r2 + " RPM，结构相符");
+
+                            // 写-回读验证：读对、写也得对。曲线填 0（交还 EC）时不写，只认读值。
+                            if (_set1 >= 1)
+                            {
+                                _port.SetReadPhase(false);
+                                try { _port.Write((ushort)(f + 12), (byte)_set1); } catch { }
+                                Thread.Sleep(900);
+                                int g = 0;
+                                _port.SetReadPhase(true);
+                                try { g = _port.Read((ushort)(f + 4)); } catch { }
+                                finally { _port.SetReadPhase(false); }
+                                if (g <= 0 || Math.Abs(g - _set1) > 3)
+                                {
+                                    sb.AppendLine("  写验证失败（回读目标 " + g + " ≠ " + _set1 + "），换下一个候选");
+                                    continue;
+                                }
+                            }
+
+                            _calTemp1 = (ushort)t;
+                            int t2 = oldT2 == oldT ? t : t + ((int)oldT2 - (int)oldT);
+                            _calTemp2 = (ushort)(t2 > 0 && t2 <= 0xFFFF ? t2 : t);
+                            _calFanBase = (ushort)f;
+                            _repairNote = "修复 " + DateTime.Now.ToString("MM-dd HH:mm") + " 0x" + oldT.ToString("X4")
+                                + "/0x" + oldF.ToString("X4") + " → 0x" + t.ToString("X4") + "/0x" + f.ToString("X4");
+                            try { SaveEcMap(); } catch { }   // 映射和「上次修复」一起写进 ec-map.cfg
+                            sb.AppendLine("  已写回 ec-map.cfg，新映射生效");
+                            ok = true;
+                            PollDisplayCore();
+                        }
+                    }
+                    if (!ok) sb.AppendLine("  没有找到结构相符的地址，保留原映射，等人工校准");
+                }
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("  试探出错：" + ex.Message);
+            }
+            finally
+            {
+                _repairing = false;
+                RepairLog(sb.ToString());
+                if (!ok)
+                {
+                    _repairBlockUntilMs = Environment.TickCount64 + 10 * 60 * 1000;
+                    _repairNote = "自检失败（待人工校准）";
+                }
+            }
+            return ok;
         }
 
         private static byte CalRead(ushort addr)
@@ -648,7 +861,7 @@ namespace FanService.Kernel
 
         /// <summary>
         /// EC 自动校准（只读）：用 BIOS WMI 功能 9 的读数（CPU/GPU 温度、两个风扇转速）当标尺，
-        /// 扫 0xC400–0xC4FF（温度）和 0xC800–0xC8FF（风扇块），找同一组数值的地址；
+        /// 扫整个 0x0000–0xFFFF（温度、风扇块都在这片地址里），找同一组数值的地址；
         /// 找到了就生成 ec-map.txt 并立刻生效（重启后仍有效）。
         /// v1.1 起首次启动（没有 ec-map.txt）会自动调用一次；之后也可在设置页手动重跑。
         /// </summary>
@@ -657,6 +870,10 @@ namespace FanService.Kernel
             if (_intel) return "酷睿版：固件没有开放 EC 读写，不需要也无法校准（转速/温度直接来自 BIOS WMI）。";
             string log = AutoCalibrateEcCore();
             _calLog = log;
+            // 手动校准完给自检一个缓冲期，顺便清掉之前的失败冷却
+            _readyAtMs = Environment.TickCount64;
+            _repairBlockUntilMs = 0;
+            _bigRpmStreak = _zeroRpmStreak = _tempBadStreak = 0;
             return log;
         }
 
@@ -691,34 +908,38 @@ namespace FanService.Kernel
             _port.SetReadPhase(false);
             try
             {
-                // ---------------- 温度：0xC400–0xC4FF ----------------
+                // ---------------- 整个 0x0000–0xFFFF 都扫：拆装电池后 EC 复位可能把数据块搬到别处 ----------------
+                var ec = new byte[0x10000];
+                for (int i = 0; i < ec.Length; i++) ec[i] = CalRead((ushort)i);
+
+                // ---------------- 温度 ----------------
                 if (tempValid)
                 {
-                    var tv = new byte[256];
-                    for (int i = 0; i < 256; i++) tv[i] = CalRead((ushort)(0xC400 + i));
                     int cnt = 0, pick = -1, best = -1;
                     var cand = new StringBuilder();
-                    for (int i = 0; i < 256; i++)
+                    for (int i = 0; i < ec.Length; i++)
                     {
-                        if (tv[i] != wCpu) continue;
+                        if (ec[i] != wCpu) continue;
                         cnt++;
-                        if (cnt <= 8) cand.Append(" 0x").Append((0xC400 + i).ToString("X4"));
+                        if (cnt <= 8) cand.Append(" 0x").Append(i.ToString("X4"));
                         int sc = 0;
-                        for (int j = Math.Max(0, i - 3); j <= Math.Min(255, i + 3); j++)
-                            if (tv[j] >= 20 && tv[j] <= 110) sc++;
+                        // CPU/GPU 两个温度字节紧挨着（GPU 在 CPU 后一个地址）：这是最硬的线索
+                        if (i + 1 < ec.Length && ec[i + 1] == wGpu) sc += 100;
+                        for (int j = Math.Max(0, i - 3); j <= Math.Min(ec.Length - 1, i + 3); j++)
+                            if (ec[j] >= 20 && ec[j] <= 110) sc++;
                         if (sc > best) { best = sc; pick = i; }
                     }
 
                     if (cnt == 0)
                     {
-                        sb.AppendLine("温度扫描：0xC400–0xC4FF 里没有找到 = " + wCpu + " 的字节 → 不是这块地址的问题，改地址表也没用。");
+                        sb.AppendLine("温度扫描：整个 0x0000–0xFFFF 里没有找到 = " + wCpu + " 的字节。");
                     }
                     else
                     {
                         sb.AppendLine("温度扫描：= " + wCpu + " 的候选" + cand + (cnt > 8 ? " … 共 " + cnt + " 个" : ""));
                         if (pick >= 0)
                         {
-                            ushort addr = (ushort)(0xC400 + pick);
+                            ushort addr = (ushort)pick;
                             if (addr == TempAddr1) sb.AppendLine("温度地址和当前一致（0x" + addr.ToString("X4") + "），不用改。");
                             else
                             {
@@ -729,31 +950,30 @@ namespace FanService.Kernel
                     }
                 }
 
-                // ---------------- 风扇转速：0xC800–0xC8FF ----------------
+                // ---------------- 风扇转速 ----------------
                 if (fanValid)
                 {
-                    var fv = new byte[256];
-                    for (int i = 0; i < 256; i++) fv[i] = CalRead((ushort)(0xC800 + i));
-
-                    int f1i = -1, f2i = -1, c1 = 0, c2 = 0;
-                    for (int i = 0; i < 255; i++)
+                    int c1 = 0, c2 = 0, baseAddr = -1, bestScore = int.MinValue;
+                    for (int i = 0; i < ec.Length - 1; i++)
                     {
-                        int v = CalRpm(fv[i], fv[i + 1]);
-                        if (v == wFan1) { c1++; if (f1i < 0) f1i = i; }
-                        if (v == wFan2) { c2++; if (f2i < 0) f2i = i; }
+                        int v = CalRpm(ec[i], ec[i + 1]);
+                        if (v == wFan1) c1++;
+                        if (v == wFan2) c2++;
+                    }
+                    for (int i = 0; i <= ec.Length - 14; i++)
+                    {
+                        if (CalRpm(ec[i], ec[i + 1]) != wFan1) continue;
+                        if (CalRpm(ec[i + 2], ec[i + 3]) != wFan2) continue;
+                        int sc = 0;
+                        int goal = ec[i + 4];   // 目标转速，单位 100 RPM
+                        if (goal > 0 && Math.Abs(goal * 100 - wFan1) <= 800) sc += 4;
+                        if ((i & 0xF) == 0) sc += 2;   // 风扇块是 16 字节对齐的
+                        if (ec[i + 4] != 0 || ec[i + 5] != 0) sc += 1;
+                        if (ec[i + 6] <= 10 && ec[i + 7] <= 10) sc += 1;
+                        if (sc > bestScore) { bestScore = sc; baseAddr = i; }
                     }
 
-                    int baseAddr = -1;
-                    if (wFan1 == wFan2)
-                    {
-                        for (int i = 0; i + 3 < 256; i++)
-                            if (CalRpm(fv[i], fv[i + 1]) == wFan1 && CalRpm(fv[i + 2], fv[i + 3]) == wFan1)
-                            { baseAddr = 0xC800 + i; break; }
-                    }
-                    else if (f1i >= 0 && (f2i == f1i + 2 || f2i < 0)) baseAddr = 0xC800 + f1i;
-                    else if (f1i < 0 && f2i >= 0) baseAddr = 0xC800 + f2i - 2;
-
-                    if (baseAddr >= 0xC800 && baseAddr <= 0xC8F2)
+                    if (baseAddr >= 0)
                     {
                         if (baseAddr == _calFanBase) sb.AppendLine("风扇地址和当前一致，不用改。");
                         else
@@ -764,7 +984,7 @@ namespace FanService.Kernel
                     }
                     else
                     {
-                        sb.AppendLine("风扇扫描：0xC800–0xC8FF 里没找到匹配的转速对（风扇1 " + wFan1 + " → " + c1 + " 个候选，风扇2 " + wFan2 + " → " + c2 + " 个候选）。");
+                        sb.AppendLine("风扇扫描：整个 0x0000–0xFFFF 里没找到匹配的转速对（风扇1 " + wFan1 + " → " + c1 + " 个候选，风扇2 " + wFan2 + " → " + c2 + " 个候选）。");
                     }
                 }
             }
@@ -772,7 +992,8 @@ namespace FanService.Kernel
 
             if (changed)
             {
-                try { SaveEcMap(); sb.AppendLine("已写入 ec-map.txt。"); } catch (Exception ex) { sb.AppendLine("写 ec-map.txt 失败：" + ex.Message); }
+                _repairNote = "";
+                try { SaveEcMap(); sb.AppendLine("已写入 ec-map.cfg。"); } catch (Exception ex) { sb.AppendLine("写 ec-map.cfg 失败：" + ex.Message); }
             }
 
             PollTempCore(); PollDisplayCore();

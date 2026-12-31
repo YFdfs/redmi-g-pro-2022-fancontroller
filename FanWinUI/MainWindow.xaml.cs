@@ -49,6 +49,11 @@ namespace FanUi
         private bool _curveDirty;
         private bool _loadingCurve;
         private int[] _customValues;
+        private int[] _customValues2;
+        // 曲线模式：false = 一条曲线管两个风扇（默认，和旧版行为一致）；true = 每个风扇各一条。
+        private bool _curveSplit;
+        // 分控时当前正在编辑哪一路（0 = 风扇 1，1 = 风扇 2），只影响界面显示。
+        private int _curveFanSel;
 
         // 三个档位各自的曲线（升序温度：待机 … >95）
         private static readonly int[] PerfCurveArr = { 25, 30, 35, 40, 45, 50, 55, 58, 60, 60, 60, 60, 60, 60 };
@@ -59,6 +64,13 @@ namespace FanUi
         private DateTime _cfgStamp = DateTime.MinValue;
 
         private Ryzen.Info _pwr;
+
+        /// <summary>SMU 读到的功耗/温度墙是否可信。刚开机 PM 表还没准备好时会给出垃圾值（-1 或 1e38），
+        /// 这时不能拿去填数字框，也不能拼成「持续 1e38 W」这种字符串。</summary>
+        private bool PwrLimitsOk => _pwr != null
+            && _pwr.SlowLimit > 5 && _pwr.SlowLimit < 500
+            && _pwr.FastLimit > 5 && _pwr.FastLimit < 500
+            && _pwr.TctlLimit > 30 && _pwr.TctlLimit < 130;
 
         // ---- 内存 ----
         private long _memThreshold = 90;
@@ -77,7 +89,7 @@ namespace FanUi
         private bool _exiting;
 
         // ---- ini ----
-        private readonly string _iniPath = Path.Combine(AppContext.BaseDirectory, "ui-settings.ini");
+        private readonly string _iniPath = Path.Combine(AppContext.BaseDirectory, "ui.ini");
 
         public MainWindow()
         {
@@ -90,6 +102,7 @@ namespace FanUi
             _uiVisible = !_startHidden;
             ResizeForDpi();
             HookMinSize();
+            MigrateOldConfigFiles();
             LoadSettings();
             ApplyTheme();
             try
@@ -189,9 +202,17 @@ namespace FanUi
                 _curveDirty = true;
                 RefreshApplyButton();
             };
+            Curve2.ValuesChanged += (s, e) =>
+            {
+                if (_loadingCurve) return;
+                if (_presetMode == 2) _customValues2 = Curve2.GetValues();
+                _curveDirty = true;
+                RefreshApplyButton();
+            };
 
             _coreOk = InitCore();
             ApplyPlatformUi();
+            ApplyCurveModeToCore();
             // 重启后界面上的「安静/性能」只是从 ini 恢复了变量，内核却是从 FanSetting.cfg 读的旧曲线：
             // 按记住的档位重新套一次，界面显示的档位和内核实跑的曲线才对得上。
             if (_coreOk) ApplyFanPreset(_presetMode);
@@ -273,7 +294,7 @@ namespace FanUi
 
             try { CardPower.Visibility = Visibility.Collapsed; } catch { }   // 功耗上限（Ryzen SMU）
             try { CardTools.Visibility = Visibility.Collapsed; } catch { }   // 风扇模式 + 曲线设定
-            try { BtnEcCal.Visibility = Visibility.Collapsed; } catch { }    // EC 自动校准
+            try { BtnEcCal.Visibility = Visibility.Collapsed; } catch { }    // 风扇控制校准
 
             // 两张卡收起后原地留两个坑，把剩下的两张往前挪：性能模式、内存清理并排在第二行。
             try
@@ -348,7 +369,8 @@ namespace FanUi
                 return false;
             }
 
-            try { FanCtrl.Core.SetTempSource(2); } catch { }
+            // 温度源：0 = 直接用内核的 _temp1/_temp2（现在两位都来自 BIOS WMI 功能 9）
+            try { FanCtrl.Core.SetTempSource(0); } catch { }
 
             _autoRun = true;
             SetStatusPersistent("自动调速：运行中", warn: false);
@@ -423,6 +445,9 @@ namespace FanUi
                 if (!shown && now - _perfStamp < 6000) return;
                 _perfStamp = now;
                 RefreshPerfMode();
+                // 页面可见时每 5 秒回读一次：内核自修复了地址，这里会自己变过来
+                if (SettingsPage.Visibility == Visibility.Visible && !_diagCleared && (++_ecMapTick % 5) == 0)
+                    UpdateEcMapLine();
             }
             catch { }
         }
@@ -631,7 +656,12 @@ namespace FanUi
                 if (page == _navPage) return;
 
                 if (_navPage == "switch" && _recordingSlot >= 0) CancelHotkeyCapture();
-                if (page == "settings") LoadSettingsIntoPage();
+                if (page == "settings")
+                {
+                    LoadSettingsIntoPage();
+                    _diagCleared = false;          // 重新进页面就把这一行显示回来
+                    UpdateEcMapLine();
+                }
                 if (page == "switch")
                 {
                     RefreshSwitchUi();   // 热键（FanHotkey.exe）在别处翻过状态，进来时回读一次
@@ -965,7 +995,8 @@ namespace FanUi
                 if (t == _cfgStamp) return;
                 _cfgStamp = t;
                 if (_curveDirty) return;   // 用户正在改曲线，别抢
-                Curve.SetValues(LoadCurve());
+                Curve.SetValues(LoadCurve(0));
+                Curve2.SetValues(LoadCurve(1));
                 _curveDirty = false;
                 RefreshApplyButton();
                 SetStatus("cfg 已更新，曲线已重载", false);
@@ -1063,11 +1094,10 @@ namespace FanUi
             if (_sFan1 < 0) _sFan1 = _tFan1;
             if (_sFan2 < 0) _sFan2 = _tFan2;
 
-            // EC 里没有独显温度（Sensor2 其实是和 CPU 同一路），GPU 走 NVML；
-            // NVML 不可用时才退回 EC 的第二个传感器。
-            int gpu = -1;
-            if (_uiVisible) gpu = NvmlTemp.ReadCelsius();   // 托盘里不调 NVML，省一次驱动往返
-            if (gpu < 0 && t.Sensor2Ok) gpu = t.GpuTemp;
+            // CPU / GPU 温度都用 BIOS WMI 功能 9（内核 PollTempCore 已经把 Sensor1/2 接到 WMI）；
+            // WMI 读不到时才退回 NVML。
+            int gpu = t.Sensor2Ok ? t.GpuTemp : -1;
+            if (gpu < 0 && _uiVisible) gpu = NvmlTemp.ReadCelsius();
             _tGpu = gpu;
             if (_sGpu < 0) _sGpu = _tGpu;
 
@@ -1130,10 +1160,15 @@ namespace FanUi
                 return;
             }
 
-            _tCpuW = _pwr.PackageW;
-            if (_sCpuW < 0) _sCpuW = _tCpuW;
+            // 开机初期 SMU 的 PM 表可能还没准备好，会给出 1e38 这种垃圾数值：直接显示会把
+            // 「封装功耗」那一行撑成一长串数字、顶出卡片。只认 0.5–400 W 的读数，其余当无效。
+            double pkgW = _pwr.PackageW;
+            _tCpuW = (pkgW >= 0.5 && pkgW <= 400.0) ? pkgW : -1;
+            if (_sCpuW < 0 && _tCpuW > 0) _sCpuW = _tCpuW;
             EnsureAnim();
-            SetText(TxtPwrLimit, $"限制  持续 {_pwr.SlowLimit:0} W · 加速 {_pwr.FastLimit:0} W · 温度墙 {_pwr.TctlLimit:0} °C");
+            SetText(TxtPwrLimit, PwrLimitsOk
+                ? $"限制  持续 {_pwr.SlowLimit:0} W · 加速 {_pwr.FastLimit:0} W · 温度墙 {_pwr.TctlLimit:0} °C"
+                : "限制  读取中…（SMU 还没准备好）");
             SetText(TxtPwrNote, "写入 PPT / STAPM · 会自动保持，开机时写回。");
             UpdateMeters();
             HighlightPill(_pwrPreset);
@@ -1214,12 +1249,13 @@ namespace FanUi
             try
             {
                 _syncingPwr = true;
+                bool ok = PwrLimitsOk;
                 if (NumSlowW != null && NumSlowW.FocusState == FocusState.Unfocused)
-                    NumSlowW.AnimateTo(_pwr != null ? Math.Round(_pwr.SlowLimit) : _pwrSlow);
+                    NumSlowW.AnimateTo(ok ? Math.Round(_pwr.SlowLimit) : _pwrSlow);
                 if (NumFastW != null && NumFastW.FocusState == FocusState.Unfocused)
-                    NumFastW.AnimateTo(_pwr != null ? Math.Round(_pwr.FastLimit) : _pwrFast);
+                    NumFastW.AnimateTo(ok ? Math.Round(_pwr.FastLimit) : _pwrFast);
                 if (NumTctlW != null && NumTctlW.FocusState == FocusState.Unfocused)
-                    NumTctlW.AnimateTo(_pwr != null ? Math.Round(_pwr.TctlLimit) : _pwrTctl);
+                    NumTctlW.AnimateTo(ok ? Math.Round(_pwr.TctlLimit) : _pwrTctl);
             }
             catch { }
             finally
@@ -1470,14 +1506,17 @@ namespace FanUi
                 SetBar(CpuFanCol0, CpuFanCol1, _sFan1 / 6000.0);
                 SetBar(GpuFanCol0, GpuFanCol1, _sFan2 / 6000.0);
 
-                SetText(TxtPower, _sCpuW < 0 ? "--" : _sCpuW.ToString("0.0") + " W");
-                double w = _sCpuW < 0 ? 0 : _sCpuW;
-                double lim = _pwr != null ? Math.Max(1.0, _pwr.FastLimit) : 1.0;
+                // 平滑值也可能停在垃圾读数上（_sCpuW 初值直接取过一次目标值），显示前再挡一层。
+                double cw = (_sCpuW > 0.4 && _sCpuW <= 400.0) ? _sCpuW : -1;
+                SetText(TxtPower, cw < 0 ? "--" : cw.ToString("0.0") + " W");
+                double w = cw < 0 ? 0 : cw;
+                double lim = PwrLimitsOk ? _pwr.FastLimit : 96.0;
                 SetBar(CpuPwrCol0, CpuPwrCol1, w / lim);
 
-                SetText(TxtGpuPower, _sGpuW < 0 ? "--" : _sGpuW.ToString("0.0") + " W");
+                double gw = (_sGpuW > 0.4 && _sGpuW <= 400.0) ? _sGpuW : -1;
+                SetText(TxtGpuPower, gw < 0 ? "--" : gw.ToString("0.0") + " W");
                 double glim = _gpuLimitW > 0 ? _gpuLimitW : 140.0;
-                SetBar(GpuPwrCol0, GpuPwrCol1, _sGpuW / glim);
+                SetBar(GpuPwrCol0, GpuPwrCol1, gw / glim);
             }
             catch { }
         }
@@ -1623,37 +1662,30 @@ namespace FanUi
         // =========================================================================================
         //  风扇曲线
         // =========================================================================================
-        private int[] LoadCurve()
+        private int[] LoadCurve() => LoadCurve(0);
+
+        /// <summary>fan 0 = 风扇 1，fan 1 = 风扇 2：先读各自的 ui-curve*.txt，读不到再退回内核当前档位表。</summary>
+        private int[] LoadCurve(int fan)
         {
-            try
-            {
-                if (File.Exists(CurvePath))
-                {
-                    var parts = File.ReadAllText(CurvePath).Trim().Split(',');
-                    if (parts.Length == 14)
-                    {
-                        var saved = new int[14];
-                        bool ok = true;
-                        for (int i = 0; i < 14; i++)
-                            if (!int.TryParse(parts[i].Trim(), out saved[i])) { ok = false; break; }
-                        if (ok) return saved;
-                    }
-                }
-            }
-            catch { }
-            return LoadKernelCurve();
+            // 两条曲线现在都存进 ui.ini（curve1= / curve2=），不再单独放 txt。
+            var saved = fan == 1 ? _customValues2 : _customValues;
+            if (saved != null && saved.Length == 14) return (int[])saved.Clone();
+            return LoadKernelCurve(fan);
         }
 
-        private int[] LoadKernelCurve()
+        private int[] LoadKernelCurve() => LoadKernelCurve(0);
+
+        private int[] LoadKernelCurve(int fan)
         {
             var vals = new int[14];
+            var ed = fan == 0 ? Curve : Curve2;
             try
             {
                 var cfg = FanCtrl.Core.ReadConfig();
                 for (int i = 0; i < 14; i++)
-                    vals[i] = cfg.GetFanRpm(0, 13 - i);
+                    vals[i] = cfg.GetFanRpm(fan, 13 - i);
             }
-            catch { Curve.SetDefault(); return Curve.GetValues(); }
+            catch { ed.SetDefault(); return ed.GetValues(); }
             return vals;
         }
 
@@ -1661,7 +1693,9 @@ namespace FanUi
         {
             if (!_coreOk) { SetStatus("内核未就绪，无法写曲线", warn: true); return; }
 
+            // 同控模式：界面上的那条曲线就是两个风扇共用的曲线；分控模式：两条各自独立。
             var vals = Curve.GetValues();
+            var vals2 = _curveSplit ? Curve2.GetValues() : vals;
             bool wrote = false;
             try
             {
@@ -1669,7 +1703,7 @@ namespace FanUi
                 for (int i = 0; i < 14; i++)
                 {
                     cfg.SetFanRpm(0, 13 - i, vals[i]);
-                    cfg.SetFanRpm(1, 13 - i, vals[i]);
+                    cfg.SetFanRpm(1, 13 - i, vals2[i]);
                 }
                 cfg.WriteToCoreGlobals();
 
@@ -1685,11 +1719,16 @@ namespace FanUi
 
             _curveDirty = false;
             _presetMode = 2;
+            _customValues = vals;
+            _customValues2 = vals2;
             RefreshApplyButton();
             UpdateFanPresetUi();
             SaveCurve(vals);
+            SaveCurve2(vals2);
             SaveSettings();
-            SetStatus(wrote ? "曲线已应用到内核并写回 cfg" : "曲线已应用到内核", warn: false);
+            SetStatus(_curveSplit
+                ? (wrote ? "两条曲线已应用到内核并写回 cfg" : "两条曲线已应用到内核")
+                : (wrote ? "曲线已应用到内核并写回 cfg" : "曲线已应用到内核"), warn: false);
         }
 
 #if !DIRECT
@@ -1877,7 +1916,10 @@ namespace FanUi
                     _cfgStamp = File.GetLastWriteTimeUtc(Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg"));
                 }
                 catch { }
+                // 预设曲线两路一样；分控模式下把两条都填成这条预设，避免出现「风扇 2 还是旧曲线」。
                 Curve.SetValues(vals);
+                Curve2.SetValues(vals);
+                if (mode == 2) { _customValues = vals; _customValues2 = vals; }
                 _autoRun = true;
                 SetStatus(mode == 1 ? "已切到性能曲线" : "已切回自定义曲线", warn: false);
             }
@@ -1915,27 +1957,33 @@ namespace FanUi
                 if (_presetMode == 0)
                 {
                     Curve.ReadOnly = true;
+                    Curve2.ReadOnly = true;
                     Curve.SetValues(QuietCurveArr);
+                    Curve2.SetValues(QuietCurveArr);
                     TxtCurveHint.Text = "安静档的风扇交还 EC，上图只是该档的参考曲线，不可编辑。" + "\n" + "想改转速请点「自定义」，改完点【应用曲线】。";
                 }
                 else if (_presetMode == 1)
                 {
                     Curve.ReadOnly = true;
+                    Curve2.ReadOnly = true;
                     Curve.SetValues(PerfCurveArr);
+                    Curve2.SetValues(PerfCurveArr);
                     TxtCurveHint.Text = "性能档的曲线只读，不可编辑。" + "\n" + "想用自己调的曲线，点「自定义」修改，改完点【应用曲线】。";
                 }
                 else
                 {
                     Curve.ReadOnly = false;
-                    if (_customValues == null) _customValues = LoadCurve();
+                    Curve2.ReadOnly = false;
+                    if (_customValues == null) _customValues = LoadCurve(0);
+                    if (_customValues2 == null) _customValues2 = LoadCurve(1);
                     Curve.SetValues(_customValues);
-                    TxtCurveHint.Text = "纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。\n" +
-                        "最右的 95°C 点由核心固定 5000 RPM（灰色虚线，不可拖）。\n" +
-                        "改完曲线，点【应用曲线】才生效。";
+                    Curve2.SetValues(_customValues2);
+                    UpdateCurveHint();
                 }
             }
             finally { _loadingCurve = false; }
 
+            UpdateCurveModeUi();
             BtnApply.IsEnabled = _presetMode == 2;
             ToolTipService.SetToolTip(BtnApply, _presetMode == 0
                 ? "安静档：风扇已交还 EC，不需要应用曲线"
@@ -1944,6 +1992,81 @@ namespace FanUi
                     : "把自定义曲线写入风扇控制器"));
             _curveDirty = false;
             RefreshApplyButton();
+        }
+
+        // ---------- 曲线模式：一条管两个 / 每个风扇一条 ----------
+        private void OnCurveSplit(object sender, RoutedEventArgs e)
+        {
+            _curveSplit = !_curveSplit;
+            ApplyCurveModeToCore();
+            UpdateCurveModeUi();
+            SaveSettings();
+            SetStatus(_curveSplit
+                ? "曲线模式：每个风扇一条（风扇 1 跟 CPU、风扇 2 跟 GPU）"
+                : "曲线模式：一条曲线管两个（两路取同一个温度、同一个转速）", false);
+        }
+
+        /// <summary>把「一条 / 每条」告诉内核：统一模式下两路用同一温度，转速才会一致。</summary>
+        private void ApplyCurveModeToCore()
+        {
+            if (!_coreOk) return;
+            try { FanCtrl.Core.SetUnified(!_curveSplit); } catch { }
+        }
+
+        private void OnPickFan(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is Button b) || !(b.Tag is string tag)) return;
+            int f = 0;
+            int.TryParse(tag, out f);
+            _curveFanSel = f == 1 ? 1 : 0;
+            UpdateCurveModeUi();
+        }
+
+        /// <summary>按钮选中态：和风扇档位的安静/性能/自定义一致（红底红字）。</summary>
+        private void PaintCurveTab(Button b, bool on)
+        {
+            if (b == null) return;
+            PaintButton(b, on ? _cAccentTint : _cOutline,
+                        on ? _hovAccentTint : HovOutline,
+                        on ? _prsAccentTint : PrsOutline);
+            b.Foreground = on
+                ? new SolidColorBrush(_cAccent)
+                : (Brush)Application.Current.Resources["TextDim"];
+            b.BorderBrush = on
+                ? (Brush)Application.Current.Resources["AccentMain"]
+                : (Brush)Application.Current.Resources["CardBorder"];
+        }
+
+        private void UpdateCurveModeUi()
+        {
+            try
+            {
+                bool each = _curveSplit;
+                if (FanPick != null) FanPick.Visibility = each ? Visibility.Visible : Visibility.Collapsed;
+                if (Curve != null) Curve.Visibility = (!each || _curveFanSel == 0) ? Visibility.Visible : Visibility.Collapsed;
+                if (Curve2 != null) Curve2.Visibility = (each && _curveFanSel == 1) ? Visibility.Visible : Visibility.Collapsed;
+
+                // 自绘开关：白点靠右 = 独立控制，靠左 = 同时控制
+                if (CurveModeKnob != null)
+                {
+                    CurveModeKnob.HorizontalAlignment = each ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                    CurveModeKnob.Margin = each ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
+                }
+                PaintCurveTab(BtnFan1, _curveFanSel == 0);
+                PaintCurveTab(BtnFan2, _curveFanSel == 1);
+                UpdateCurveHint();
+            }
+            catch { }
+        }
+
+        private void UpdateCurveHint()
+        {
+            if (_presetMode != 2) return;
+            TxtCurveHint.Text = "纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。\n"
+                + (_curveSplit
+                    ? "现在编辑的是「风扇 " + (_curveFanSel + 1) + "」，两个风扇各用各的曲线。\n"
+                    : "这一条曲线同时给两个风扇用；想让两个风扇不一样，把上面的开关拨到「独立控制」。\n")
+                + "最右的 ≥95 °C 档由核心固定 6000 RPM（空心灰点，不可拖）；改完点【应用曲线】才生效。";
         }
 
         private void RefreshApplyButton()
@@ -1969,6 +2092,7 @@ namespace FanUi
             ApplyTitleBar();
             RootGrid.Background = (Brush)Application.Current.Resources["WindowBg"];
             Curve.ApplyTheme();
+            Curve2.ApplyTheme();
             if (GlyphTheme != null) GlyphTheme.Glyph = _dark ? "\uE706" : "\uE708";
             ToolTipService.SetToolTip(BtnThemeToggle, _dark ? "切换到浅色主题" : "切换到深色主题");
             ApplyButtonHovers();
@@ -1980,6 +2104,7 @@ namespace FanUi
             SetChip(ChkTouchpad, ChkTouchpad.IsChecked == true ? 1 : 0);
             SetChip(ChkWinKey, ChkWinKey.IsChecked == true ? 1 : 0);
             UpdateFanPresetUi();
+            UpdateCurveModeUi();
             ApplySliderAccent();
             HighlightPill(_pwrPreset);
         }
@@ -2339,6 +2464,8 @@ namespace FanUi
                 // 诊断会查询服务/内核：服务没装时每次连接都要等超时。放到后台线程执行，界面不卡死。
                 string report = await System.Threading.Tasks.Task.Run(() => Services.Diagnostics.Run());
                 TxtDiag.Text = report;
+                _diagCleared = false;
+                UpdateEcMapLine();
                 SetStatus("诊断完成（结果见下方）", report.Contains("发现 "));
             }
             catch (Exception ex)
@@ -2350,6 +2477,10 @@ namespace FanUi
 
         private bool _ecCalibrating;
 
+        // 「清空诊断」之后先别把 EC 映射那行又刷回来；回读另加 5 秒节流
+        private bool _diagCleared;
+        private int _ecMapTick;
+
         private async void OnEcCalibrate(object sender, RoutedEventArgs e)
         {
             if (_ecCalibrating || _diagRunning) return;
@@ -2359,15 +2490,17 @@ namespace FanUi
             {
                 TxtDiag.Visibility = Visibility.Visible;
                 DiagRow.Visibility = Visibility.Visible;
-                TxtDiag.Text = "正在做 EC 自动校准（只读扫描，约 10–30 秒）…";
+                TxtDiag.Text = "正在做风扇控制校准（只读扫描，约 10–30 秒）…";
                 string report = await System.Threading.Tasks.Task.Run(() => Services.Diagnostics.CalibrateEc());
                 TxtDiag.Text = report;
-                SetStatus("EC 自动校准完成（结果见下方）", false);
+                _diagCleared = false;
+                UpdateEcMapLine();
+                SetStatus("风扇控制校准完成（结果见下方）", false);
                 try { FanCtrl.Core.PollTemperatureOnly(); FanCtrl.Core.PollDisplayOnly(); FanTelemetry(); } catch { }
             }
             catch (Exception ex)
             {
-                TxtDiag.Text = "EC 自动校准出错：" + ex.Message;
+                TxtDiag.Text = "风扇控制校准出错：" + ex.Message;
             }
             finally
             {
@@ -2431,7 +2564,16 @@ namespace FanUi
             TxtDiag.Visibility = Visibility.Collapsed;
             DiagRow.Visibility = Visibility.Collapsed;
             BtnDiag.Content = "开始诊断";
+            TxtEcMap.Text = "";                // 常驻的 EC 映射行一起清掉
+            _diagCleared = true;
             SetStatus("已清空诊断结果", false);
+        }
+
+        /// <summary>设置页诊断卡常驻的那行 EC 映射（含"上次修复"备注），不用点「开始诊断」也能看。</summary>
+        private void UpdateEcMapLine()
+        {
+            try { TxtEcMap.Text = "EC 映射：" + FanCtrl.Core.EcMapSummary; }
+            catch (Exception ex) { TxtEcMap.Text = "EC 映射：读取失败（" + ex.Message + "）"; }
         }
 
         private void OnSetReloadToggled(object sender, RoutedEventArgs e)
@@ -2458,7 +2600,12 @@ namespace FanUi
             try
             {
                 _loadingCurve = true;
-                try { Curve.SetValues(LoadKernelCurve()); } finally { _loadingCurve = false; }
+                try
+                {
+                    Curve.SetValues(LoadKernelCurve(0));
+                    Curve2.SetValues(LoadKernelCurve(1));
+                }
+                finally { _loadingCurve = false; }
                 _curveDirty = false;
                 RefreshApplyButton();
                 SetStatus("已从内核读取曲线", false);
@@ -3276,7 +3423,8 @@ namespace FanUi
         {
             foreach (var b in new Button[] { BtnQuiet, BtnPerf, BtnCustom, BtnReloadCfg, BtnExit, BtnSvcInstall, BtnSvcUninstall,
                 BtnPwrQuiet, BtnPwrBal, BtnPwrPerf, BtnThemeToggle, BtnHotkeyRecord, BtnHotkeyClear,
-                BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear, BtnRepoLink, BtnReleaseLink, BtnEvents })
+                BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear, BtnRepoLink, BtnReleaseLink, BtnEvents,
+                BtnFan1, BtnFan2 })
                 PaintButton(b, _cOutline, HovOutline, PrsOutline);
 
             // 「立即清理内存」固定用选中档的配色：浅红底 + 红字 + 红边（与风扇模式的选中按钮一致）
@@ -3513,6 +3661,41 @@ namespace FanUi
         // =========================================================================================
         //  设置持久化
         // =========================================================================================
+        /// <summary>老版本把配置散在 ui-settings.ini + ui-curve.txt + ui-curve2.txt；新版第一次运行时并进 ui.ini。</summary>
+        private void MigrateOldConfigFiles()
+        {
+            try
+            {
+                string dir = AppContext.BaseDirectory;
+                string oldIni = Path.Combine(dir, "ui-settings.ini");
+                if (File.Exists(_iniPath) || !File.Exists(oldIni)) return;
+                var lines = new List<string>(File.ReadAllLines(oldIni, Encoding.UTF8));
+                AppendOldCurve(lines, Path.Combine(dir, "ui-curve.txt"), "curve1");
+                AppendOldCurve(lines, Path.Combine(dir, "ui-curve2.txt"), "curve2");
+                File.WriteAllLines(_iniPath, lines, new UTF8Encoding(false));
+                TryDelete(oldIni);
+                TryDelete(Path.Combine(dir, "ui-curve.txt"));
+                TryDelete(Path.Combine(dir, "ui-curve2.txt"));
+            }
+            catch { }
+        }
+
+        private static void AppendOldCurve(List<string> lines, string path, string key)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                string v = File.ReadAllText(path).Trim();
+                if (v.Length > 0) lines.Add(key + "=" + v);
+            }
+            catch { }
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { }
+        }
+
         private void LoadSettings()
         {
             if (!File.Exists(_iniPath)) return;
@@ -3538,7 +3721,10 @@ namespace FanUi
                     case "keepOn": _keepOn = v == "1"; break;
                     case "memAuto": _memAuto = v == "1"; break;
                     case "memThreshold": if (int.TryParse(v, out int mt)) _memThreshold = mt; break;
-                    case "autoReloadCfg": _autoReloadCfg = v == "1"; break;
+                   case "autoReloadCfg": _autoReloadCfg = v == "1"; break;
+                    case "curveMode": _curveSplit = v == "1"; break;
+                    case "curve1": _customValues = ParseCurveText(v); break;
+                    case "curve2": _customValues2 = ParseCurveText(v); break;
                     case "bootMode": _bootNoUac = v == "noUac"; break;
                     case "tpHotkey": if (int.TryParse(v, out int hk0)) _hkVk[0] = (hk0 >= 0 && hk0 < 0x100) ? hk0 : 0; break;
                     case "tpHotkeyMod": if (int.TryParse(v, out int hm0)) _hkMod[0] = (hm0 > 0 && hm0 < 16) ? hm0 : 0; break;
@@ -3569,19 +3755,41 @@ namespace FanUi
             sb.AppendLine("memAuto=" + (SwAutoClean.IsOn ? "1" : "0"));
             sb.AppendLine("memThreshold=" + (int)NumMemThreshold.Value);
             sb.AppendLine("autoReloadCfg=" + (_autoReloadCfg ? "1" : "0"));
+            sb.AppendLine("curveMode=" + (_curveSplit ? "1" : "0"));
             sb.AppendLine("bootMode=" + (_bootNoUac ? "noUac" : "uac"));
             sb.AppendLine("tpHotkey=" + _hkVk[0]);
             sb.AppendLine("tpHotkeyMod=" + _hkMod[0]);
             sb.AppendLine("winHotkey=" + _hkVk[1]);
             sb.AppendLine("winHotkeyMod=" + _hkMod[1]);
+            sb.AppendLine("curve1=" + CurveText(_customValues));
+            sb.AppendLine("curve2=" + CurveText(_customValues2));
             try { File.WriteAllText(_iniPath, sb.ToString(), new UTF8Encoding(false)); } catch { }
         }
 
-        private string CurvePath => Path.Combine(AppContext.BaseDirectory, "ui-curve.txt");
+        private static int[] ParseCurveText(string v)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            var parts = v.Split(',');
+            if (parts.Length != 14) return null;
+            var saved = new int[14];
+            for (int i = 0; i < 14; i++)
+                if (!int.TryParse(parts[i].Trim(), out saved[i])) return null;
+            return saved;
+        }
+
+        private static string CurveText(int[] vals)
+            => vals == null || vals.Length != 14 ? "" : string.Join(",", vals);
 
         private void SaveCurve(int[] vals)
         {
-            try { File.WriteAllText(CurvePath, string.Join(",", vals), new UTF8Encoding(false)); } catch { }
+            _customValues = vals;
+            SaveSettings();
+        }
+
+        private void SaveCurve2(int[] vals)
+        {
+            _customValues2 = vals;
+            SaveSettings();
         }
 
         // =========================================================================================

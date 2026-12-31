@@ -40,7 +40,9 @@ namespace FanUi
         {
             try
             {
-                System.IO.File.AppendAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "fanui-start.log"),
+                string dir = System.IO.Path.Combine(AppContext.BaseDirectory, "log");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "app.log"),
                     DateTime.Now.ToString("HH:mm:ss.fff") + " " + s + "\r\n");
             }
             catch { }
@@ -73,8 +75,7 @@ namespace FanUi
             string text = ex?.ToString() ?? "";
             bool runtime = text.Contains("themeresources")
                 || text.Contains("Cannot locate resource")
-                || text.Contains("ms-appx:///Microsoft.UI.Xaml")
-                || text.Contains("Microsoft.UI.Xaml.Markup.XamlParseException");
+                || text.Contains("ms-appx:///Microsoft.UI.Xaml");
 
             if (runtime)
             {
@@ -86,8 +87,36 @@ namespace FanUi
                 return true;
             }
 
-            Error(stage + "发生异常：\r\n\r\n" + (ex?.Message ?? "") + "\r\n\r\n详情见程序目录下的 fanui-crash.log。");
-            return false;
+            bool xaml = text.Contains("XamlParseException") || text.Contains("XAML parsing failed")
+                || text.Contains("Cannot find a Resource")
+                || text.Contains("找不到资源");
+            if (xaml)
+            {
+                // 界面文件（MainWindow.xbf 等）与 dll 版本对不上，最常见是「只覆盖了 exe/dll」。
+                bool open = AskYesNo("程序打不开：界面文件和主程序版本对不上。\r\n\r\n"
+                    + "这个错几乎都是覆盖安装造成的：只换了 exe 和 dll，界面文件（*.xbf）还是旧版本，"
+                    + "或者压缩包没解压完整。\r\n\r\n"
+                    + "办法：把下载的压缩包整个解压，用整个文件夹覆盖到程序目录（不要只复制 exe），再重新打开。\r\n\r\n"
+                    + "点「是」打开程序目录（log\\crash.log 里有具体错误）；点「否」退出。");
+                if (open) OpenFolder(AppContext.BaseDirectory);
+                return true;
+            }
+
+            bool openDir = AskYesNo("程序打不开（" + stage + "）。\r\n\r\n"
+                + (ex?.Message ?? "未知错误") + "\r\n\r\n"
+                + "具体信息已写入程序目录下的 log\\crash.log。\r\n\r\n"
+                + "点「是」打开程序目录查看日志，点「否」退出。");
+            if (openDir) OpenFolder(AppContext.BaseDirectory);
+            return true;
+        }
+
+        internal static void OpenFolder(string path)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Log("open folder failed " + ex.GetType().Name + ": " + ex.Message); }
         }
 
         [STAThread]
@@ -153,7 +182,7 @@ namespace FanUi
                     {
                         Log("app ctor failed " + ex.GetType().Name + ": " + ex.Message);
                         Error("界面初始化失败：\r\n\r\n" + ex.GetType().Name + "\r\n" + ex.Message
-                            + "\r\n\r\n若反复出现，先确认已安装 Windows App Runtime 1.8（" + RuntimeUrl + "），\r\n再把程序目录下的 fanui-crash.log 发给作者。");
+                            + "\r\n\r\n若反复出现，先确认已安装 Windows App Runtime 1.8（" + RuntimeUrl + "），\r\n再把程序目录下的 log\\crash.log 发给作者。");
                     }
                 });
             }
@@ -161,7 +190,7 @@ namespace FanUi
             {
                 Log("start failed " + ex.GetType().Name + ": " + ex.Message);
                 Error("界面初始化失败：\r\n\r\n" + ex.GetType().Name + "\r\n" + ex.Message
-                    + "\r\n\r\n若反复出现，先确认已安装 Windows App Runtime 1.8（" + RuntimeUrl + "），\r\n再把程序目录下的 fanui-crash.log 发给作者。");
+                    + "\r\n\r\n若反复出现，先确认已安装 Windows App Runtime 1.8（" + RuntimeUrl + "），\r\n再把程序目录下的 log\\crash.log 发给作者。");
             }
         }
     }
