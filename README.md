@@ -9,6 +9,7 @@ CPU 睿频控制工具（WinUI 3 / .NET 8）。
 | Redmi G PRO 2022 锐龙版 | 完整功能 |
 | Redmi G PRO 2022 酷睿版 | 仅支持基础功能，无控制风扇功能 |
 
+# 建议把CPU温度墙设为87度最佳
 ![首页（主界面）](docs/screenshot.png)
 
 ## v1.3 更新要点
