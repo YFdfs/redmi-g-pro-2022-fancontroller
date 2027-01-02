@@ -2,14 +2,15 @@
 //  FanCore.cs —— 风扇内核
 //
 //  整台机器“自动调速”的全部决策：按温度找档位，把档位写进 EC 的 FANx_Set_RPM。
-//  温度带 → 转速档；温度突变时加速检查；>=95°C 固定 50 档，再由
-//  OverrideHotBand 抬到 60 = 6000 RPM。
+//  温度带 → 转速档；温度突变时加速检查。14 档全部由曲线控制，
+//  最右的 >95°C 档对应 Max[0]，不再强制 6000 RPM。
 //
 //  档位数组 Max[0..13] 和 FanSetting.cfg 的 $0_0..$0_D / $2_0..$2_D 一一对应：
-//    [0] 是“>95°C 那一档”（由 >95 的固定 50 接管，cfg 值不参与）
+//    [0] 是“>95°C 那一档”
 //    [1]=>90, [2]=>85, ... [12]=>35, [13]=<=35 (MAX00)
 // =============================================================================================
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -63,6 +64,7 @@ namespace FanService.Kernel
             public int Index;
             public int LastTemp;
             public int CurrentSpeed = 1;   // 上一次下发的档位（初值 1：第一次一定写）
+            public long LastWriteTick;
         }
 
         private static readonly Channel _ch1 = new Channel();
@@ -348,6 +350,15 @@ namespace FanService.Kernel
         /// <summary>两路是否用同一条曲线（同一温度）。false = 每个风扇各跟自己的温度。</summary>
         public static void SetUnified(bool on) => _unified = on;
 
+        /// <summary>Drop cached speed and force the next check to write both fans to EC immediately.</summary>
+        public static void ForceRefreshSpeeds()
+        {
+            _ch1.CurrentSpeed = -1;
+            _ch2.CurrentSpeed = -1;
+            _ch1.Index = _ch1.Cycle;
+            _ch2.Index = _ch2.Cycle;
+        }
+
         // ------------------------------------------------------------------------------------ 调速
         /// <summary>自动调速的一拍：10 次阶梯 + 高温档抬升。会临时把 _autoRun 置 true。</summary>
         public static void PumpControl()
@@ -398,8 +409,6 @@ namespace FanService.Kernel
                     Step(_ch2, t2);
                     _ch2.Index = (_ch2.Index == _ch2.Cycle) ? 0 : _ch2.Index + 1;
                 }
-
-                OverrideHotBand(use1, use2);
             }
             finally
             {
@@ -442,12 +451,17 @@ namespace FanService.Kernel
             {
                 WriteSpeed(ch, newSpeed);
             }
+            else if (ch.CurrentSpeed >= 1 && ch.LastWriteTick != 0
+                     && Environment.TickCount64 - ch.LastWriteTick > 15000)
+            {
+                WriteSpeed(ch, newSpeed);   // re-assert: an EC write may have been dropped silently
+            }
             ch.LastTemp = temp;
         }
 
         private static int BandSpeed(Channel ch, int temp)
         {
-            if (temp > 95) return 50;
+            if (temp > 95) return ch.Max[0];
             if (temp > 90) return ch.Max[1];
             if (temp > 85) return ch.Max[2];
             if (temp > 80) return ch.Max[3];
@@ -469,28 +483,8 @@ namespace FanService.Kernel
             bool first = ReferenceEquals(ch, _ch1);
             _port.Write(first ? A_Fan1Set : A_Fan2Set, (byte)speed);
             ch.CurrentSpeed = speed;
+            ch.LastWriteTick = Environment.TickCount64;
             if (first) _set1 = speed; else _set2 = speed;
-        }
-
-        /// <summary>>=95°C：不管曲线怎么填，直接给 60（6000 RPM）。GUI 每拍也会单独调一次。</summary>
-        public static void OverrideHotBand() => OverrideHotBand(_temp1, _temp2);
-
-        private static void OverrideHotBand(int t1, int t2)
-        {
-            if (_intel) return;
-            if (_calFanBase == 0) return;
-            if (t1 >= 95 && _set1 != 60)
-            {
-                _port.Write(A_Fan1Set, 60);
-                _set1 = 60;
-                _ch1.CurrentSpeed = 50;   // 让阶梯的 >95 分支（50）下次判“没变”，不再来回写
-            }
-            if (t2 >= 95 && _set2 != 60)
-            {
-                _port.Write(A_Fan2Set, 60);
-                _set2 = 60;
-                _ch2.CurrentSpeed = 50;
-            }
         }
 
         /// <summary>交还 EC：两个 Set_RPM 写 0，之后由 EC 自己的曲线接管。</summary>
@@ -860,10 +854,165 @@ namespace FanService.Kernel
         private static int CalRpm(byte hi, byte lo) => (hi != 0 && hi != lo) ? ((hi << 8) | lo) : lo;
 
         /// <summary>
-        /// EC 自动校准（只读）：用 BIOS WMI 功能 9 的读数（CPU/GPU 温度、两个风扇转速）当标尺，
+        /// EC 自动校准：用 BIOS WMI 功能 9 的读数（CPU/GPU 温度、两个风扇转速）当标尺，
         /// 扫整个 0x0000–0xFFFF（温度、风扇块都在这片地址里），找同一组数值的地址；
-        /// 找到了就生成 ec-map.txt 并立刻生效（重启后仍有效）。
-        /// v1.1 起首次启动（没有 ec-map.txt）会自动调用一次；之后也可在设置页手动重跑。
+        /// 温度候选做时序比对；风扇候选临时写入两个错开的测试档位并回读 WMI 验证，测完恢复原值；
+        /// 一轮没完全对上会自动再试，最多 3 轮。找到了就写 ec-map.cfg 并立刻生效。
+        /// 首次启动（没有 ec-map.cfg）会自动调用一次；之后也可在设置页手动重跑。
+        /// </summary>
+        // ---- 校准辅助：WMI 参考、候选评分、时序比对、写入回读验证 --------------------------
+        private static bool CalWmi(out int f1, out int f2, out int cpu, out int gpu)
+        {
+            f1 = f2 = cpu = gpu = 0;
+            try { return FanUi.Services.MiWmi.GetFanTemp(out f1, out f2, out cpu, out gpu); }
+            catch { return false; }
+        }
+
+        private static int CalReadByte(ushort addr)
+        {
+            _port.SetReadPhase(false);
+            try { return _port.Read(addr); }
+            catch { return -1; }
+        }
+
+        private static int CalRpmAt(ushort hi)
+        {
+            int h = CalReadByte(hi);
+            int l = CalReadByte((ushort)(hi + 1));
+            if (h < 0 || l < 0) return -1;
+            return (h != 0 && h != l) ? ((h << 8) | l) : l;
+        }
+
+        /// <summary>温度候选的短时序比对：隔一会儿再采几次，看 EC 字节是否一直跟 WMI 的 CPU 温度对得上。</summary>
+        private static bool CalVerifyTemp(ushort addr, int samples, out string why)
+        {
+            why = "";
+            int ok = 0, total = 0, follow = 0, bad = 0;
+            int lastW = -1, lastE = -1;
+            for (int k = 0; k < samples; k++)
+            {
+                int f1, f2, cpu, gpu;
+                if (!CalWmi(out f1, out f2, out cpu, out gpu)) { Thread.Sleep(250); continue; }
+                int e = CalReadByte(addr);
+                if (e < 0) { Thread.Sleep(250); continue; }
+                total++;
+                if (Math.Abs(e - cpu) <= 1) ok++;
+                if (lastW >= 0 && lastE >= 0 && cpu != lastW)
+                {
+                    if (e != lastE) { if ((cpu - lastW) * (e - lastE) > 0) follow++; else bad++; }
+                    else bad++;
+                }
+                lastW = cpu; lastE = e;
+                if (k < samples - 1) Thread.Sleep(250);
+            }
+            if (total == 0) { why = "读不到"; return false; }
+            if (ok < total - 1) { why = "只对上 " + ok + "/" + total + " 次"; return false; }
+            if (bad > follow) { why = "WMI 变了它不跟"; return false; }
+            why = "对上 " + ok + "/" + total + " 次" + (follow > 0 ? "，同步变化 " + follow + " 次" : "");
+            return true;
+        }
+
+        /// <summary>风扇候选的被动时序比对：隔一会儿读一次候选块的转速，和 WMI 报的两个转速比。</summary>
+        private static bool CalVerifyFanPassive(ushort baseAddr, int samples, out string why)
+        {
+            why = "";
+            int ok = 0, total = 0, follow = 0, bad = 0;
+            int lw1 = -1, lw2 = -1, le1 = -1, le2 = -1;
+            for (int k = 0; k < samples; k++)
+            {
+                int f1, f2, cpu, gpu;
+                if (!CalWmi(out f1, out f2, out cpu, out gpu)) { Thread.Sleep(200); continue; }
+                int r1 = CalRpmAt(baseAddr), r2 = CalRpmAt((ushort)(baseAddr + 2));
+                if (r1 < 0 || r2 < 0) { Thread.Sleep(200); continue; }
+                total++;
+                if (Math.Abs(r1 - f1) <= 200 && Math.Abs(r2 - f2) <= 200) ok++;
+                if (lw1 >= 0)
+                {
+                    bool moved = Math.Abs(f1 - lw1) >= 80 || Math.Abs(f2 - lw2) >= 80;
+                    if (moved)
+                    {
+                        bool f1ok = Math.Abs(f1 - lw1) < 80 || (f1 - lw1) * (r1 - le1) > 0;
+                        bool f2ok = Math.Abs(f2 - lw2) < 80 || (f2 - lw2) * (r2 - le2) > 0;
+                        if (f1ok && f2ok) follow++; else bad++;
+                    }
+                }
+                lw1 = f1; lw2 = f2; le1 = r1; le2 = r2;
+                if (k < samples - 1) Thread.Sleep(200);
+            }
+            if (total == 0) { why = "读不到"; return false; }
+            if (ok < total - 1) { why = "只对上 " + ok + "/" + total + " 次"; return false; }
+            if (bad > follow) { why = "WMI 变了它不跟"; return false; }
+            why = "对上 " + ok + "/" + total + " 次" + (follow > 0 ? "，同步变化 " + follow + " 次" : "");
+            return true;
+        }
+
+        /// <summary>
+        /// 写入回读验证：把候选风扇块的 Set_RPM 临时写成两个明显不同的档位（错开两个风扇），
+        /// 再看 EC 自己的目标档位寄存器（fanbase+4 / +5）是不是立刻跟到了这两个值——EC 接受设定后
+        /// 才会把 Set 抄进 Goal；测完把原来的 Set 值写回去。
+        /// 不用 WMI 的 RPM 当判据：风扇加减速有惯性（实测 5 秒才动约 250 RPM），跟不上 60→42 的大跳变。
+        /// </summary>
+        private static bool CalVerifyFanActive(ushort baseAddr, int wFan1, int wFan2, out string detail)
+        {
+            detail = "";
+            int old1 = CalReadByte((ushort)(baseAddr + 12));
+            int old2 = CalReadByte((ushort)(baseAddr + 13));
+            if (old1 < 0 || old2 < 0) { detail = "读不到候选块的 Set 寄存器"; return false; }
+            int cur = Math.Max(Math.Max(wFan1, wFan2), 3000);
+            int hi = cur / 100 + 6; if (hi > 60) hi = 60; if (hi < 35) hi = 35;
+            int lo = hi - 18; if (lo < 20) lo = 20;
+            if (hi - lo < 12) hi = Math.Min(60, lo + 12);
+            bool ok = false;
+            int g1 = -1, g2 = -1;
+            try
+            {
+                _port.SetReadPhase(false);
+                _port.Write((ushort)(baseAddr + 12), (byte)hi);
+                _port.Write((ushort)(baseAddr + 13), (byte)lo);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < 3000)
+                {
+                    Thread.Sleep(150);
+                    g1 = CalReadByte((ushort)(baseAddr + 4));
+                    g2 = CalReadByte((ushort)(baseAddr + 5));
+                    if (g1 >= 0 && g2 >= 0 && Math.Abs(g1 - hi) <= 1 && Math.Abs(g2 - lo) <= 1) { ok = true; break; }
+                }
+            }
+            catch (Exception ex) { detail = "写入测试出错：" + ex.Message; }
+            finally
+            {
+                try
+                {
+                    _port.SetReadPhase(false);
+                    _port.Write((ushort)(baseAddr + 12), (byte)old1);
+                    _port.Write((ushort)(baseAddr + 13), (byte)old2);
+                }
+                catch { }
+            }
+            if (detail == "")
+                detail = "写 风扇1=" + hi + "档 / 风扇2=" + lo + "档 → EC 目标档位回读 " + g1 + " / " + g2 + " 档" + (ok ? "，跟上了" : "，没跟上");
+            return ok;
+        }
+
+        /// <summary>风扇块结构自检：目标/设定字节都在合法档位范围、PWM 小、保留区为 0，避免往不像风扇块的地址写测试值。</summary>
+        private static bool CalFanBlockPlausible(byte[] ec, int i)
+        {
+            if (i < 0 || i + 15 >= ec.Length) return false;
+            // 两个风扇的目标档位必须都是 1–60：镜像块（如 0x049B）目标字节是 0，绝不能拿去写测试值
+            if (ec[i + 4] == 0 || ec[i + 5] == 0) return false;
+            if (ec[i + 4] > 60 || ec[i + 5] > 60) return false;
+            if (ec[i + 6] > 10 || ec[i + 7] > 10) return false;
+            for (int k = 8; k < 12; k++) if (ec[i + k] != 0) return false;
+            if (ec[i + 12] > 60 || ec[i + 13] > 60) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// EC 自动校准：用 BIOS WMI 功能 9 的读数（CPU/GPU 温度、两个风扇转速）当标尺，
+        /// 扫整个 0x0000–0xFFFF 找候选；候选要再过两道关：
+        ///   1) 时序比对——隔一会儿再采几次，数值要一直跟 WMI 对得上；
+        ///   2) 风扇块做写入回读验证——临时把两个风扇错开成不同档位，看 EC 目标档位寄存器跟不跟；
+        /// 一轮没完全对上会自动再试，最多 3 轮。找到就写 ec-map.cfg 并立刻生效。
         /// </summary>
         public static string AutoCalibrateEc()
         {
@@ -880,7 +1029,7 @@ namespace FanService.Kernel
         private static string AutoCalibrateEcCore()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("EC 自动校准（只读扫描，不写 EC）");
+            sb.AppendLine("EC 自动校准（多轮尝试 + 时序比对 + 写入回读验证）");
             if (_status != CoreStatus.Ready || _port == null)
             {
                 sb.AppendLine("风扇内核没就绪：" + StatusText);
@@ -888,35 +1037,54 @@ namespace FanService.Kernel
             }
 
             int wFan1, wFan2, wCpu, wGpu;
-            if (!FanUi.Services.MiWmi.GetFanTemp(out wFan1, out wFan2, out wCpu, out wGpu))
+            if (!CalWmi(out wFan1, out wFan2, out wCpu, out wGpu))
             {
                 sb.AppendLine("读不到 BIOS WMI 的参考读数（功能 9）。需要管理员权限 / FanService 在线。");
-                return sb.ToString();
-            }
-            sb.AppendLine("BIOS WMI 参考值：CPU " + wCpu + "°C · GPU " + wGpu + "°C · 风扇1 " + wFan1 + " RPM · 风扇2 " + wFan2 + " RPM");
-
-            bool tempValid = wCpu > 0 && wCpu < 130;
-            bool fanValid = wFan1 > 0 && wFan1 < 20000 && wFan2 > 0 && wFan2 < 20000;
-            if (!tempValid && !fanValid)
-            {
-                sb.AppendLine("WMI 给的参考值也不正常，没法校准。");
                 return sb.ToString();
             }
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             bool changed = false;
-            _port.SetReadPhase(false);
-            try
+            bool tempDone = false, fanDone = false;
+            const int MaxRounds = 3;
+
+            for (int round = 1; round <= MaxRounds && (!tempDone || !fanDone); round++)
             {
-                // ---------------- 整个 0x0000–0xFFFF 都扫：拆装电池后 EC 复位可能把数据块搬到别处 ----------------
+                if (round > 1)
+                {
+                    Thread.Sleep(900);
+                    if (!CalWmi(out wFan1, out wFan2, out wCpu, out wGpu))
+                    {
+                        sb.AppendLine("第 " + round + " 轮：读不到 WMI 参考值，跳过。");
+                        continue;
+                    }
+                }
+                sb.AppendLine("第 " + round + " 轮 WMI 参考：CPU " + wCpu + "°C · GPU " + wGpu + "°C · 风扇1 " + wFan1 + " RPM · 风扇2 " + wFan2 + " RPM");
+                bool tempValid = wCpu > 0 && wCpu < 130;
+                bool fanValid = wFan1 > 0 && wFan1 < 20000 && wFan2 > 0 && wFan2 < 20000;
+                if (!tempValid && !fanValid)
+                {
+                    sb.AppendLine("  WMI 给的参考值也不正常，这轮跳过。");
+                    continue;
+                }
+
+                // 整个 0x0000–0xFFFF 都扫：拆装电池后 EC 复位可能把数据块搬到别处
                 var ec = new byte[0x10000];
-                for (int i = 0; i < ec.Length; i++) ec[i] = CalRead((ushort)i);
+                int badRead = 0;
+                _port.SetReadPhase(false);
+                for (int i = 0; i < ec.Length; i++)
+                {
+                    try { ec[i] = _port.Read((ushort)i); }
+                    catch { ec[i] = 0; badRead++; }
+                }
+                if (badRead > 0) sb.AppendLine("  扫描时有 " + badRead + " 个地址读取失败（按 0 处理）。");
 
                 // ---------------- 温度 ----------------
-                if (tempValid)
+                if (!tempDone && tempValid)
                 {
-                    int cnt = 0, pick = -1, best = -1;
+                    int cnt = 0;
                     var cand = new StringBuilder();
+                    var cands = new List<int[]>();
                     for (int i = 0; i < ec.Length; i++)
                     {
                         if (ec[i] != wCpu) continue;
@@ -925,75 +1093,125 @@ namespace FanService.Kernel
                         int sc = 0;
                         // CPU/GPU 两个温度字节紧挨着（GPU 在 CPU 后一个地址）：这是最硬的线索
                         if (i + 1 < ec.Length && ec[i + 1] == wGpu) sc += 100;
+                        else if (i + 1 < ec.Length && Math.Abs(ec[i + 1] - wGpu) <= 2) sc += 60;
                         for (int j = Math.Max(0, i - 3); j <= Math.Min(ec.Length - 1, i + 3); j++)
                             if (ec[j] >= 20 && ec[j] <= 110) sc++;
-                        if (sc > best) { best = sc; pick = i; }
+                        cands.Add(new[] { i, sc });
                     }
 
                     if (cnt == 0)
                     {
-                        sb.AppendLine("温度扫描：整个 0x0000–0xFFFF 里没有找到 = " + wCpu + " 的字节。");
+                        sb.AppendLine("  温度：整个 0x0000–0xFFFF 里没有找到 = " + wCpu + " 的字节。");
                     }
                     else
                     {
-                        sb.AppendLine("温度扫描：= " + wCpu + " 的候选" + cand + (cnt > 8 ? " … 共 " + cnt + " 个" : ""));
-                        if (pick >= 0)
+                        sb.AppendLine("  温度：= " + wCpu + " 的候选" + cand + (cnt > 8 ? " … 共 " + cnt + " 个" : ""));
+                        cands.Sort((a, b) => b[1].CompareTo(a[1]));
+                        int tried = 0;
+                        foreach (var c in cands)
                         {
-                            ushort addr = (ushort)pick;
-                            if (addr == TempAddr1) sb.AppendLine("温度地址和当前一致（0x" + addr.ToString("X4") + "），不用改。");
+                            if (tried >= 4) break;
+                            tried++;
+                            string why;
+                            if (!CalVerifyTemp((ushort)c[0], 4, out why))
+                            {
+                                sb.AppendLine("    候选 0x" + c[0].ToString("X4") + "（静态分 " + c[1] + "）未通过时序比对：" + why);
+                                continue;
+                            }
+                            ushort addr = (ushort)c[0];
+                            sb.AppendLine("    选中 0x" + addr.ToString("X4") + "（静态分 " + c[1] + "）：" + why);
+                            if (addr == TempAddr1) sb.AppendLine("  温度地址和当前一致（0x" + addr.ToString("X4") + "），不用改。");
                             else
                             {
                                 _calTemp1 = addr; _calTemp2 = addr; changed = true;
-                                sb.AppendLine("温度地址改为 0x" + addr.ToString("X4"));
+                                sb.AppendLine("  温度地址改为 0x" + addr.ToString("X4"));
                             }
+                            tempDone = true;
+                            break;
                         }
+                        if (!tempDone) sb.AppendLine("  温度：候选都没通过时序比对，这轮不采用，稍后重试。");
                     }
                 }
 
                 // ---------------- 风扇转速 ----------------
-                if (fanValid)
+                if (!fanDone && fanValid)
                 {
-                    int c1 = 0, c2 = 0, baseAddr = -1, bestScore = int.MinValue;
+                    int c1 = 0, c2 = 0;
                     for (int i = 0; i < ec.Length - 1; i++)
                     {
                         int v = CalRpm(ec[i], ec[i + 1]);
                         if (v == wFan1) c1++;
                         if (v == wFan2) c2++;
                     }
-                    for (int i = 0; i <= ec.Length - 14; i++)
+                    var cands = new List<int[]>();
+                    // 先找完全相等的（扫描 10 秒里转速可能漂移，所以相等找不到时再放宽到 ±200）
+                    for (int pass = 0; pass < 2 && cands.Count == 0; pass++)
                     {
-                        if (CalRpm(ec[i], ec[i + 1]) != wFan1) continue;
-                        if (CalRpm(ec[i + 2], ec[i + 3]) != wFan2) continue;
-                        int sc = 0;
-                        int goal = ec[i + 4];   // 目标转速，单位 100 RPM
-                        if (goal > 0 && Math.Abs(goal * 100 - wFan1) <= 800) sc += 4;
-                        if ((i & 0xF) == 0) sc += 2;   // 风扇块是 16 字节对齐的
-                        if (ec[i + 4] != 0 || ec[i + 5] != 0) sc += 1;
-                        if (ec[i + 6] <= 10 && ec[i + 7] <= 10) sc += 1;
-                        if (sc > bestScore) { bestScore = sc; baseAddr = i; }
+                        int tol = pass == 0 ? 0 : 200;
+                        for (int i = 0; i <= ec.Length - 14; i++)
+                        {
+                            int r1 = CalRpm(ec[i], ec[i + 1]);
+                            int r2 = CalRpm(ec[i + 2], ec[i + 3]);
+                            int d1 = Math.Abs(r1 - wFan1), d2 = Math.Abs(r2 - wFan2);
+                            if (d1 > tol || d2 > tol) continue;
+                            int sc = 0;
+                            int goal = ec[i + 4];   // 目标转速，单位 100 RPM
+                            if (goal > 0 && Math.Abs(goal * 100 - wFan1) <= 800) sc += 4;
+                            if ((i & 0xF) == 0) sc += 2;   // 风扇块是 16 字节对齐的
+                            if (ec[i + 4] != 0 || ec[i + 5] != 0) sc += 1;
+                            if (ec[i + 6] <= 10 && ec[i + 7] <= 10) sc += 1;
+                            sc += Math.Max(0, 3 - Math.Max(d1, d2) / 70);
+                            cands.Add(new[] { i, sc, CalFanBlockPlausible(ec, i) ? 1 : 0 });
+                        }
                     }
 
-                    if (baseAddr >= 0)
+                    if (cands.Count == 0)
                     {
-                        if (baseAddr == _calFanBase) sb.AppendLine("风扇地址和当前一致，不用改。");
-                        else
-                        {
-                            _calFanBase = (ushort)baseAddr; changed = true;
-                            sb.AppendLine("风扇地址块：风扇1 转速 0x" + A_Fan1RpmHi.ToString("X4") + " · 风扇2 转速 0x" + A_Fan2RpmHi.ToString("X4") + "（目标/设定按同块偏移跟随）");
-                        }
+                        sb.AppendLine("  风扇：整个 0x0000–0xFFFF 里没找到匹配的转速对（风扇1 " + wFan1 + " → " + c1 + " 个候选，风扇2 " + wFan2 + " → " + c2 + " 个候选）。");
                     }
                     else
                     {
-                        sb.AppendLine("风扇扫描：整个 0x0000–0xFFFF 里没找到匹配的转速对（风扇1 " + wFan1 + " → " + c1 + " 个候选，风扇2 " + wFan2 + " → " + c2 + " 个候选）。");
+                        cands.Sort((a, b) => b[1].CompareTo(a[1]));
+                        sb.AppendLine("  风扇：找到 " + cands.Count + " 个候选，最高静态分 " + cands[0][1] + "（0x" + cands[0][0].ToString("X4") + "），逐个验证…");
+                        int tried = 0;
+                        foreach (var c in cands)
+                        {
+                            if (tried >= 4) break;
+                            if (c[2] == 0) continue;   // 结构不像风扇块（档位/PWM/保留区/Set 越界）的不做写入测试
+                            tried++;
+                            ushort candBase = (ushort)c[0];
+                            string why;
+                            if (!CalVerifyFanPassive(candBase, 3, out why))
+                            {
+                                sb.AppendLine("    候选 0x" + candBase.ToString("X4") + "（静态分 " + c[1] + "）未通过时序比对：" + why);
+                                continue;
+                            }
+                            string detail;
+                            bool act = CalVerifyFanActive(candBase, wFan1, wFan2, out detail);
+                            sb.AppendLine("    候选 0x" + candBase.ToString("X4") + "（静态分 " + c[1] + "）" + why + "；" + detail);
+                            if (!act) continue;
+                            if (candBase == _calFanBase) sb.AppendLine("  风扇地址和当前一致，不用改。");
+                            else
+                            {
+                                _calFanBase = candBase; changed = true;
+                                sb.AppendLine("  风扇地址块：风扇1 转速 0x" + A_Fan1RpmHi.ToString("X4") + " · 风扇2 转速 0x" + A_Fan2RpmHi.ToString("X4") + "（目标/设定按同块偏移跟随）");
+                            }
+                            fanDone = true;
+                            break;
+                        }
+                        if (!fanDone) sb.AppendLine("  风扇：候选都没通过写入回读验证，这轮不采用，稍后重试。");
                     }
                 }
+
+                if (round < MaxRounds && ((!tempDone && tempValid) || (!fanDone && fanValid)))
+                    sb.AppendLine("  第 " + round + " 轮未完全对上，稍后自动再试。");
             }
-            finally { _port.SetReadPhase(false); }
 
             if (changed)
             {
                 _repairNote = "";
                 try { SaveEcMap(); sb.AppendLine("已写入 ec-map.cfg。"); } catch (Exception ex) { sb.AppendLine("写 ec-map.cfg 失败：" + ex.Message); }
+                ForceRefreshSpeeds();   // 校准期间临时改过 Set 值，让下一拍控制把转速重新写一遍
             }
 
             PollTempCore(); PollDisplayCore();

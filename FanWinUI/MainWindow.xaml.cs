@@ -46,16 +46,24 @@ namespace FanUi
         private bool _keepOn;
         private int _keepTick;
         private bool _dark = true;
+        // 空值表示使用默认品牌红；非空保存为不带 # 的 RRGGBB。
+        private string _accentHex;
         private bool _curveDirty;
         private bool _loadingCurve;
         private int[] _customValues;
         private int[] _customValues2;
+        // 「同时控制」用的那条统一曲线。独立控制的两条（_customValues/_customValues2）与它分开保存，
+        // 这样在 独立 → 同时 → 独立 来回切换后，两条独立曲线不会被统一曲线覆盖成一样的。
+        private int[] _unifiedValues;
         // 曲线模式：false = 一条曲线管两个风扇（默认，和旧版行为一致）；true = 每个风扇各一条。
         private bool _curveSplit;
+        private string _barStartHex, _barEndHex;
+        private static readonly Windows.UI.Color DefaultBarStart = Windows.UI.Color.FromArgb(255, 0x2F, 0x5B, 0xFF);
+        private static readonly Windows.UI.Color DefaultBarEnd = Windows.UI.Color.FromArgb(255, 0xFF, 0x1A, 0x2E);
         // 分控时当前正在编辑哪一路（0 = 风扇 1，1 = 风扇 2），只影响界面显示。
         private int _curveFanSel;
 
-        // 三个档位各自的曲线（升序温度：待机 … >95）
+        // 各档位曲线（升序温度：待机 … >95）
         private static readonly int[] PerfCurveArr = { 25, 30, 35, 40, 45, 50, 55, 58, 60, 60, 60, 60, 60, 60 };
         private static readonly int[] QuietCurveArr = { 0, 0, 0, 0, 8, 12, 16, 22, 28, 34, 40, 46, 52, 60 };
         private bool _autoReloadCfg;
@@ -166,7 +174,7 @@ namespace FanUi
             // 指针不动、界面自己动了（比如内存数字变长把按钮顶走）：用最后的位置重新判定一次。
             // 这是「鼠标明明不在按钮上，按钮却一直放大着」的根治办法。
             _sliders.Clear();
-            foreach (var sl in new FrameworkElement[] { NumSlowW, NumFastW, NumTctlW, NumMemThreshold, NumSetPoll })
+            foreach (var sl in new FrameworkElement[] { NumSlowW, NumFastW, NumTctlW, NumMemThreshold })
                 if (sl is Controls.FlatSlider fs) _sliders.Add(fs);
 
             RootGrid.LayoutUpdated += (s10, e10) =>
@@ -198,14 +206,19 @@ namespace FanUi
             Curve.ValuesChanged += (s, e) =>
             {
                 if (_loadingCurve) return;
-                if (_presetMode == 2) _customValues = Curve.GetValues();
+                if (_presetMode == 2)
+                {
+                    // 同控时编辑的是统一曲线，不能写到独立控制的风扇 1 曲线上。
+                    if (_curveSplit) _customValues = Curve.GetValues();
+                    else _unifiedValues = Curve.GetValues();
+                }
                 _curveDirty = true;
                 RefreshApplyButton();
             };
             Curve2.ValuesChanged += (s, e) =>
             {
                 if (_loadingCurve) return;
-                if (_presetMode == 2) _customValues2 = Curve2.GetValues();
+                if (_presetMode == 2 && _curveSplit) _customValues2 = Curve2.GetValues();
                 _curveDirty = true;
                 RefreshApplyButton();
             };
@@ -309,7 +322,9 @@ namespace FanUi
         }
 
         private string _scopeNote;
-        private bool _svcPanelShown;   // 服务面板原本是否显示（不适配时临时收起，恢复时按这个还原）
+        private bool _svcPanelShown;
+
+        // 服务面板原本是否显示（不适配时临时收起，恢复时按这个还原）
 
         /// <summary>
         /// 内核判定“本机不在适配范围”（别的品牌 / 固件没有 Bitland WMI）时，把数据卡片全收起来、
@@ -335,11 +350,11 @@ namespace FanUi
 
                 // 设置页：只留说明 + 关于 + 退出程序
                 if (ScopeNoticeSet != null) ScopeNoticeSet.Visibility = outOfScope ? Visibility.Visible : Visibility.Collapsed;
+                // 外观与诊断是独立工具页，不因机器不适配风扇内核而收起。
                 if (SettingsRunBlock != null) SettingsRunBlock.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
-                if (SettingsDiagBlock != null) SettingsDiagBlock.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
                 if (BtnReloadCfg != null) BtnReloadCfg.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;
                 if (SvcPanel != null) SvcPanel.Visibility = (!outOfScope && _svcPanelShown) ? Visibility.Visible : Visibility.Collapsed;
-                if (!outOfScope && BtnEcCal != null) BtnEcCal.Visibility = Visibility.Visible;   // 之后 ApplyPlatformUi 再按平台收一遍
+                if (BtnEcCal != null) BtnEcCal.Visibility = outOfScope ? Visibility.Collapsed : Visibility.Visible;   // 不适配时不开放 EC 校准
 
                 if (!outOfScope) ApplyPlatformUi();   // 恢复成正常机器时，重新按平台收一遍卡片
             }
@@ -446,7 +461,7 @@ namespace FanUi
                 _perfStamp = now;
                 RefreshPerfMode();
                 // 页面可见时每 5 秒回读一次：内核自修复了地址，这里会自己变过来
-                if (SettingsPage.Visibility == Visibility.Visible && !_diagCleared && (++_ecMapTick % 5) == 0)
+                if (_navPage == "diagnostics" && !_diagCleared && (++_ecMapTick % 5) == 0)
                     UpdateEcMapLine();
             }
             catch { }
@@ -673,6 +688,9 @@ namespace FanUi
                 MainContent.Visibility = page == "home" ? Visibility.Visible : Visibility.Collapsed;
                 SwitchPage.Visibility = page == "switch" ? Visibility.Visible : Visibility.Collapsed;
                 SettingsPage.Visibility = page == "settings" ? Visibility.Visible : Visibility.Collapsed;
+                AppearancePage.Visibility = page == "appearance" ? Visibility.Visible : Visibility.Collapsed;
+                DiagnosticsPage.Visibility = page == "diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+                if (page == "appearance") UpdateBarGradientUi();
 
                 SetNavActive(page);
                 // 换页后新露出来的按钮还没登记悬停配色，补一遍（否则点上去没有任何反馈）
@@ -680,7 +698,9 @@ namespace FanUi
 
                 FrameworkElement target =
                     page == "switch" ? SwitchPage :
-                    page == "settings" ? SettingsPage : MainContent;
+                    page == "settings" ? SettingsPage :
+                    page == "appearance" ? AppearancePage :
+                    page == "diagnostics" ? DiagnosticsPage : MainContent;
                 Motion.FadeUp(target, 0, 10);
             }
             catch (Exception ex)
@@ -701,6 +721,8 @@ namespace FanUi
             PaintButton(BtnNavHome, _cOutline, sel == "home" ? _cOutline : navHover, sel == "home" ? _cOutline : navPress);
             PaintButton(BtnNavSwitch, _cOutline, sel == "switch" ? _cOutline : navHover, sel == "switch" ? _cOutline : navPress);
             PaintButton(BtnNavSettings, _cOutline, sel == "settings" ? _cOutline : navHover, sel == "settings" ? _cOutline : navPress);
+            PaintButton(BtnNavDiagnostics, _cOutline, sel == "diagnostics" ? _cOutline : navHover, sel == "diagnostics" ? _cOutline : navPress);
+            PaintButton(BtnAppearance, _cOutline, sel == "appearance" ? _cOutline : navHover, sel == "appearance" ? _cOutline : navPress);
         }
 
         private void SetNavActive(string page)
@@ -709,23 +731,34 @@ namespace FanUi
             try
             {
                 bool home = page == "home";
-                bool sw = page == "switch", sett = page == "settings";
+                bool sw = page == "switch", sett = page == "settings", diag = page == "diagnostics";
+                bool appearance = page == "appearance";
 
                 NavHomeBg.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
                 NavSwitchBg.Visibility = sw ? Visibility.Visible : Visibility.Collapsed;
                 NavSettingsBg.Visibility = sett ? Visibility.Visible : Visibility.Collapsed;
+                NavDiagnosticsBg.Visibility = diag ? Visibility.Visible : Visibility.Collapsed;
 
                 Brush main = (Brush)Application.Current.Resources["TextMain"];
                 Brush dim = (Brush)Application.Current.Resources["TextDim"];
                 BtnNavHome.Foreground = home ? main : dim;
                 BtnNavSwitch.Foreground = sw ? main : dim;
                 BtnNavSettings.Foreground = sett ? main : dim;
+                BtnNavDiagnostics.Foreground = diag ? main : dim;
+                BtnAppearance.Foreground = appearance ? main : dim;
                 ApplyNavHover();
             }
             catch { }
         }
 
         private void OnNavHome(object sender, RoutedEventArgs e) { ShowPage("home"); }
+        private void OnNavAppearance(object sender, RoutedEventArgs e) { ShowPage("appearance"); }
+        private void OnNavDiagnostics(object sender, RoutedEventArgs e)
+        {
+            _diagCleared = false;
+            UpdateEcMapLine();
+            ShowPage("diagnostics");
+        }
         /// <summary>风扇模式卡里的「曲线设定」折叠块：点一下就地展开/收起温度曲线。</summary>
         private void OnToolHeader(object sender, RoutedEventArgs e)
         {
@@ -824,7 +857,6 @@ namespace FanUi
             try
             {
                 FanCtrl.Core.PumpControl();
-                FanCtrl.Core.OverrideHotBand();
             }
             catch { }
         }
@@ -1389,19 +1421,23 @@ namespace FanUi
 
         private Brush MemBarGradientBrush()
         {
+            try
+            {
+                if (RootGrid.Resources["BarGradient"] is LinearGradientBrush shared) return shared;
+            }
+            catch { }
             var g = new LinearGradientBrush
             {
                 StartPoint = new Windows.Foundation.Point(0, 0.5),
                 EndPoint = new Windows.Foundation.Point(1, 0.5)
             };
-            g.GradientStops.Add(new GradientStop { Color = _cGreen, Offset = 0.0 });
-            g.GradientStops.Add(new GradientStop
-            {
-                Color = _dark
-                    ? Windows.UI.Color.FromArgb(255, 0xFF, 0x7A, 0x59)
-                    : Windows.UI.Color.FromArgb(255, 0xC9, 0x4A, 0x22),
-                Offset = 1.0
-            });
+            var start = ResolveBarColor(_barStartHex, DefaultBarStart);
+            var end = ResolveBarColor(_barEndHex, DefaultBarEnd);
+            g.GradientStops.Add(new GradientStop { Color = start, Offset = 0.0 });
+            g.GradientStops.Add(new GradientStop { Color = Blend(start, end, 0.70), Offset = 0.34 });
+            g.GradientStops.Add(new GradientStop { Color = Blend(start, end, 0.50), Offset = 0.62 });
+            g.GradientStops.Add(new GradientStop { Color = Blend(start, end, 0.28), Offset = 0.84 });
+            g.GradientStops.Add(new GradientStop { Color = end, Offset = 1.0 });
             return g;
         }
 
@@ -1436,9 +1472,8 @@ namespace FanUi
                 TxtMemLast.Text = "上次清理：尚未执行";
 
             bool over = pct >= _memThreshold;
-            MemBarFill.Background = over
-                ? (Brush)Application.Current.Resources["WarnMain"]
-                : MemBarGradientBrush();
+            // 进度条始终保持渐变强调色，不随内存占用升高而变色（阈值只用于 AutoMemGate 判定）。
+            MemBarFill.Background = MemBarGradientBrush();
 
             AutoMemGate(over);
         }
@@ -1706,6 +1741,7 @@ namespace FanUi
                     cfg.SetFanRpm(1, 13 - i, vals2[i]);
                 }
                 cfg.WriteToCoreGlobals();
+                FanCtrl.Core.ForceRefreshSpeeds();
 
                 string err = "";
                 wrote = FanCtrl.Core.WriteCurveToSettingCfg(ref err);
@@ -1719,16 +1755,250 @@ namespace FanUi
 
             _curveDirty = false;
             _presetMode = 2;
-            _customValues = vals;
-            _customValues2 = vals2;
+            _autoRun = true;   // apply custom curve must resume fan control even if previous preset was Quiet (EC mode)
+            if (_curveSplit)
+            {
+                _customValues = vals;
+                _customValues2 = vals2;
+            }
+            else
+            {
+                // 同控只更新统一曲线；独立控制保存的 curve1 / curve2 原样保留，切回去时两条还在。
+                _unifiedValues = vals;
+            }
             RefreshApplyButton();
             UpdateFanPresetUi();
-            SaveCurve(vals);
-            SaveCurve2(vals2);
             SaveSettings();
             SetStatus(_curveSplit
                 ? (wrote ? "两条曲线已应用到内核并写回 cfg" : "两条曲线已应用到内核")
                 : (wrote ? "曲线已应用到内核并写回 cfg" : "曲线已应用到内核"), warn: false);
+        }
+
+        // ---------- 自定义风扇曲线配置：导入 / 导出（JSON） ----------
+        private static string BuildCurveConfigJson(int[] fan1, int[] fan2, bool split)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\n");
+            sb.Append("  \"app\": \"REDMI G PRO 2022 FanController\",\n");
+            sb.Append("  \"type\": \"fan-curve\",\n");
+            sb.Append("  \"version\": 1,\n");
+            sb.Append("  \"split\": " + (split ? "true" : "false") + ",\n");
+            sb.Append("  \"fan1\": [" + string.Join(", ", fan1) + "],\n");
+            sb.Append("  \"fan2\": [" + string.Join(", ", fan2) + "]\n");
+            sb.Append("}\n");
+            return sb.ToString();
+        }
+
+        private static int[] ParseCurveArray(System.Text.Json.JsonElement el, out string why)
+        {
+            why = "";
+            if (el.ValueKind != System.Text.Json.JsonValueKind.Array) { why = "曲线不是数组"; return null; }
+            int n = el.GetArrayLength();
+            if (n != 14) { why = "曲线应有 14 个档位，实际 " + n + " 个"; return null; }
+            var vals = new int[14];
+            for (int i = 0; i < 14; i++)
+            {
+                int v;
+                if (!el[i].TryGetInt32(out v)) { why = "第 " + (i + 1) + " 个值不是整数"; return null; }
+                if (v < 0 || v > 60) { why = "第 " + (i + 1) + " 个值 " + v + " 超出范围（0–60）"; return null; }
+                vals[i] = v;
+            }
+            return vals;
+        }
+
+        private static bool TryParseCurveConfig(string text, out int[] fan1, out int[] fan2, out bool split, out string why)
+        {
+            fan1 = null; fan2 = null; split = false; why = "";
+            try
+            {
+                using (var doc = System.Text.Json.JsonDocument.Parse(text))
+                {
+                    var root = doc.RootElement;
+                    if (root.ValueKind != System.Text.Json.JsonValueKind.Object) { why = "不是 JSON 对象"; return false; }
+                    System.Text.Json.JsonElement e1;
+                    if (!root.TryGetProperty("fan1", out e1)) { why = "缺少 fan1 曲线"; return false; }
+                    fan1 = ParseCurveArray(e1, out why);
+                    if (fan1 == null) return false;
+                    System.Text.Json.JsonElement e2;
+                    if (root.TryGetProperty("fan2", out e2))
+                    {
+                        fan2 = ParseCurveArray(e2, out why);
+                        if (fan2 == null) return false;
+                    }
+                    System.Text.Json.JsonElement es;
+                    bool hasSplit = root.TryGetProperty("split", out es);
+                    if (hasSplit)
+                        split = es.ValueKind == System.Text.Json.JsonValueKind.True;
+                    if (fan2 == null)
+                    {
+                        if (split) { why = "独立控制配置缺少 fan2 曲线"; return false; }
+                        fan2 = (int[])fan1.Clone();
+                    }
+                    if (!hasSplit)
+                    {
+                        // 没写 split 的旧配置：两条曲线不一样就按独立控制处理
+                        for (int i = 0; i < 14; i++)
+                            if (fan1[i] != fan2[i]) { split = true; break; }
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex) { why = "文件不是有效的 JSON：" + ex.Message; return false; }
+        }
+
+        // ---------- 原生文件选择弹窗（Win32 IFileOpenDialog / IFileSaveDialog，和系统「打开 / 另存为」弹窗一致） ----------
+        // WinRT 的 FileOpenPicker/FileSavePicker 在本程序（管理员权限、非打包）里弹不出来，改用 Win32 原生对话框。
+        private const string CurveConfigFileName = "风扇曲线.json";
+
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        private class FileOpenDialogRcw { }
+
+        [ComImport, Guid("C0B4E2F3-BA21-4773-8DBA-335EC946EB8B")]
+        private class FileSaveDialogRcw { }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct FilterSpec
+        {
+            [MarshalAs(UnmanagedType.LPWStr)] public string pszName;
+            [MarshalAs(UnmanagedType.LPWStr)] public string pszSpec;
+        }
+
+        // IFileDialog 基接口：FileOpenDialog 与 FileSaveDialog 都实现了它，方法表完全一致。
+        [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IFileDialogPick
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItemPick psi);
+            void SetFolder(IShellItemPick psi);
+            void GetFolder(out IShellItemPick ppsi);
+            void GetCurrentSelection(out IShellItemPick ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItemPick ppsi);
+            void AddPlace(IShellItemPick psi, int fdap);
+            void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+            void GetResults(out IntPtr ppenum);
+            void GetSelectedItems(out IntPtr ppsai);
+        }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellItemPick
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItemPick ppsi);
+            void GetDisplayName(uint sigdnName, out IntPtr ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItemPick psi, uint hint, out int piOrder);
+        }
+
+        // save = true：另存为弹窗（默认文件名「风扇曲线.json」，可改名字/目录）；save = false：打开文件弹窗（选单个 .json）。
+        private static string PickFileDialog(IntPtr owner, string title, bool save)
+        {
+            object com = save ? (object)new FileSaveDialogRcw() : new FileOpenDialogRcw();
+            var dlg = (IFileDialogPick)com;
+            try
+            {
+                uint opts;
+                dlg.GetOptions(out opts);
+                if (save)
+                    dlg.SetOptions(opts | 0x40u | 0x800u | 0x2u | 0x8u);    // FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT | FOS_NOCHANGEDIR
+                else
+                    dlg.SetOptions(opts | 0x40u | 0x800u | 0x1000u | 0x8u); // FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_NOCHANGEDIR
+                if (!string.IsNullOrEmpty(title)) dlg.SetTitle(title);
+                dlg.SetOkButtonLabel(save ? "保存" : "打开");
+                // 文件类型过滤：风扇曲线配置 (*.json) / 所有文件 (*.*)
+                var specs = new FilterSpec[2];
+                specs[0].pszName = "风扇曲线配置 (*.json)";
+                specs[0].pszSpec = "*.json";
+                specs[1].pszName = "所有文件 (*.*)";
+                specs[1].pszSpec = "*.*";
+                int sz = Marshal.SizeOf(typeof(FilterSpec));
+                IntPtr pSpec = Marshal.AllocCoTaskMem(sz * specs.Length);
+                try
+                {
+                    for (int i = 0; i < specs.Length; i++)
+                        Marshal.StructureToPtr(specs[i], new IntPtr(pSpec.ToInt64() + i * sz), false);
+                    dlg.SetFileTypes((uint)specs.Length, pSpec);
+                }
+                finally { Marshal.FreeCoTaskMem(pSpec); }
+                if (save)
+                {
+                    dlg.SetFileName(CurveConfigFileName);
+                    dlg.SetDefaultExtension("json");
+                }
+                int hr = dlg.Show(owner);
+                if (hr != 0) return null;
+                IShellItemPick item;
+                dlg.GetResult(out item);
+                try
+                {
+                    IntPtr p;
+                    item.GetDisplayName(0x80058000u, out p);   // SIGDN_FILESYSPATH
+                    try { return p == IntPtr.Zero ? null : Marshal.PtrToStringUni(p); }
+                    finally { if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p); }
+                }
+                finally { Marshal.ReleaseComObject(item); }
+            }
+            finally { Marshal.ReleaseComObject(dlg); }
+        }
+
+        private void OnExportCurve(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string path = PickFileDialog(WindowNative.GetWindowHandle(this), "导出风扇曲线配置", true);
+                if (string.IsNullOrEmpty(path)) return;
+                var vals = Curve.GetValues();
+                var vals2 = _curveSplit ? Curve2.GetValues() : vals;
+                File.WriteAllText(path, BuildCurveConfigJson(vals, vals2, _curveSplit), new UTF8Encoding(false));
+                SetStatus("已导出风扇曲线配置：" + path, false);
+            }
+            catch (Exception ex) { SetStatus("导出失败：" + ex.Message, warn: true); }
+        }
+
+        private void OnImportCurve(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string path = PickFileDialog(WindowNative.GetWindowHandle(this), "导入风扇曲线配置", false);
+                if (string.IsNullOrEmpty(path)) return;
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                int[] f1, f2; bool split; string why;
+                if (!TryParseCurveConfig(text, out f1, out f2, out split, out why))
+                {
+                    SetStatus("导入失败：" + why, warn: true);
+                    return;
+                }
+                _curveSplit = split;
+                if (split)
+                {
+                    _customValues = f1;
+                    _customValues2 = f2;
+                }
+                else _unifiedValues = f1;
+                _presetMode = 2;
+                ApplyCurveModeToCore();
+                ShowCurveForMode();
+                UpdateFanPresetUi();
+                OnApplyCurve(null, null);
+                SetStatus("已导入风扇曲线配置：" + Path.GetFileName(path)
+                    + (split ? "（独立控制：两个风扇各用一条曲线）" : "（同时控制：一条曲线管两个）"), false);
+            }
+            catch (Exception ex) { SetStatus("导入失败：" + ex.Message, warn: true); }
         }
 
 #if !DIRECT
@@ -1898,15 +2168,32 @@ namespace FanUi
             else
             {
                 int[] perf = { 25, 30, 35, 40, 45, 50, 55, 58, 60, 60, 60, 60, 60, 60 };
-                var vals = (mode == 1) ? perf : LoadCurve();
+                int[] vals, vals2;
+                if (mode == 1) { vals = perf; vals2 = perf; }
+                else
+                {
+                    // 自定义档：同控时两路用同一条统一曲线；分控时风扇 1 用 curve1、风扇 2 用 curve2。
+                    // 两条独立曲线和统一曲线分开存（_unifiedValues），互不覆盖。
+                    if (_curveSplit)
+                    {
+                        vals = LoadCurve(0);
+                        vals2 = LoadCurve(1);
+                    }
+                    else
+                    {
+                        vals = _unifiedValues ?? LoadCurve(0);
+                        vals2 = vals;
+                    }
+                }
 
                 var cfg = FanCtrl.Core.ReadConfig();
                 for (int i = 0; i < 14; i++)
                 {
                     cfg.SetFanRpm(0, 13 - i, vals[i]);
-                    cfg.SetFanRpm(1, 13 - i, vals[i]);
+                    cfg.SetFanRpm(1, 13 - i, vals2[i]);
                 }
                 cfg.WriteToCoreGlobals();
+                FanCtrl.Core.ForceRefreshSpeeds();
                 // 同时把这条曲线写回 FanSetting.cfg：否则下次启动内核读到的还是上一次「应用曲线」留下的旧档位，
                 // 而界面仍然显示「性能」——就是 49°C 却 6000 RPM 的那种对不上。
                 try
@@ -1916,10 +2203,14 @@ namespace FanUi
                     _cfgStamp = File.GetLastWriteTimeUtc(Path.Combine(AppContext.BaseDirectory, "FanSetting.cfg"));
                 }
                 catch { }
-                // 预设曲线两路一样；分控模式下把两条都填成这条预设，避免出现「风扇 2 还是旧曲线」。
+                // 性能档两路一样；自定义档按同控/分控分别填两条，且不再覆盖已保存的 fan2 曲线。
                 Curve.SetValues(vals);
-                Curve2.SetValues(vals);
-                if (mode == 2) { _customValues = vals; _customValues2 = vals; }
+                Curve2.SetValues(vals2);
+                if (mode == 2)
+                {
+                    if (_curveSplit) { _customValues = vals; _customValues2 = vals2; }
+                    else _unifiedValues = vals;
+                }
                 _autoRun = true;
                 SetStatus(mode == 1 ? "已切到性能曲线" : "已切回自定义曲线", warn: false);
             }
@@ -1932,6 +2223,7 @@ namespace FanUi
 
         private void UpdateFanPresetUi()
         {
+            // 下标 = 档位编号：0 安静 1 性能 2 自定义
             var map = new[] { BtnQuiet, BtnPerf, BtnCustom };
             for (int i = 0; i < map.Length; i++)
             {
@@ -1940,7 +2232,7 @@ namespace FanUi
                             on ? _hovAccentTint : HovOutline,
                             on ? _prsAccentTint : PrsOutline);
                 map[i].Foreground = on
-                    ? new SolidColorBrush(_cAccent)
+                    ? new SolidColorBrush(_accentTintText)
                     : (Brush)Application.Current.Resources["TextDim"];
                 map[i].BorderBrush = on
                     ? (Brush)Application.Current.Resources["AccentMain"]
@@ -1948,7 +2240,7 @@ namespace FanUi
             }
         }
 
-        /// <summary>曲线区显示「当前档位」的曲线：安静/性能只读展示，自定义可编辑。</summary>
+        /// <summary>曲线区显示「当前档位」的曲线：安静/性能/默认只读展示，自定义可编辑。</summary>
         private void ShowCurveForMode()
         {
             _loadingCurve = true;
@@ -1976,8 +2268,18 @@ namespace FanUi
                     Curve2.ReadOnly = false;
                     if (_customValues == null) _customValues = LoadCurve(0);
                     if (_customValues2 == null) _customValues2 = LoadCurve(1);
-                    Curve.SetValues(_customValues);
-                    Curve2.SetValues(_customValues2);
+                    if (_unifiedValues == null) _unifiedValues = (int[])_customValues.Clone();
+                    if (_curveSplit)
+                    {
+                        Curve.SetValues(_customValues);
+                        Curve2.SetValues(_customValues2);
+                    }
+                    else
+                    {
+                        // 同控：编辑的是统一曲线（Curve2 此时隐藏）
+                        Curve.SetValues(_unifiedValues);
+                        Curve2.SetValues(_unifiedValues);
+                    }
                     UpdateCurveHint();
                 }
             }
@@ -1985,25 +2287,40 @@ namespace FanUi
 
             UpdateCurveModeUi();
             BtnApply.IsEnabled = _presetMode == 2;
-            ToolTipService.SetToolTip(BtnApply, _presetMode == 0
-                ? "安静档：风扇已交还 EC，不需要应用曲线"
-                : (_presetMode == 1
-                    ? "性能档：性能曲线已写入，想改请先点「自定义」"
-                    : "把自定义曲线写入风扇控制器"));
             _curveDirty = false;
             RefreshApplyButton();
         }
 
         // ---------- 曲线模式：一条管两个 / 每个风扇一条 ----------
-        private void OnCurveSplit(object sender, RoutedEventArgs e)
+        private void OnCurveModeToggled(object sender, RoutedEventArgs e)
         {
-            _curveSplit = !_curveSplit;
+            if (SwCurveMode == null) return;
+            bool wantSplit = SwCurveMode.IsOn;
+            if (wantSplit == _curveSplit) return;   // UpdateCurveModeUi 同步状态时也会触发 Toggled
+            _curveSplit = wantSplit;
+            if (!wantSplit)
+            {
+                // 独立控制 → 同时控制：统一曲线沿用刚才 GPU 风扇那条（原有行为），
+                // 但独立控制的两条曲线（_customValues/_customValues2）原样保留，不再被统一曲线覆盖。
+                int[] gpu = _customValues2 ?? LoadCurve(1);
+                if (gpu != null && gpu.Length == 14) _unifiedValues = (int[])gpu.Clone();
+            }
+            // 切到分控：编辑器换回之前保存的 curve1 / curve2；切到同控：显示统一曲线。
             ApplyCurveModeToCore();
+            ShowCurveForMode();
             UpdateCurveModeUi();
             SaveSettings();
-            SetStatus(_curveSplit
-                ? "曲线模式：每个风扇一条（风扇 1 跟 CPU、风扇 2 跟 GPU）"
-                : "曲线模式：一条曲线管两个（两路取同一个温度、同一个转速）", false);
+            if (_presetMode == 2 && _coreOk)
+            {
+                // 立刻把当前模式的曲线写进内核：同控 → 统一曲线；分控 → 两条各自的曲线
+                OnApplyCurve(null, null);
+            }
+            else
+            {
+                SetStatus(_curveSplit
+                    ? "曲线模式：每个风扇一条（CPU 风扇跟 CPU、GPU 风扇跟 GPU）"
+                    : "曲线模式：一条曲线管两个（两路取同一个温度、同一个转速）", false);
+            }
         }
 
         /// <summary>把「一条 / 每条」告诉内核：统一模式下两路用同一温度，转速才会一致。</summary>
@@ -2030,7 +2347,7 @@ namespace FanUi
                         on ? _hovAccentTint : HovOutline,
                         on ? _prsAccentTint : PrsOutline);
             b.Foreground = on
-                ? new SolidColorBrush(_cAccent)
+                ? new SolidColorBrush(_accentTintText)
                 : (Brush)Application.Current.Resources["TextDim"];
             b.BorderBrush = on
                 ? (Brush)Application.Current.Resources["AccentMain"]
@@ -2046,12 +2363,8 @@ namespace FanUi
                 if (Curve != null) Curve.Visibility = (!each || _curveFanSel == 0) ? Visibility.Visible : Visibility.Collapsed;
                 if (Curve2 != null) Curve2.Visibility = (each && _curveFanSel == 1) ? Visibility.Visible : Visibility.Collapsed;
 
-                // 自绘开关：白点靠右 = 独立控制，靠左 = 同时控制
-                if (CurveModeKnob != null)
-                {
-                    CurveModeKnob.HorizontalAlignment = each ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-                    CurveModeKnob.Margin = each ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
-                }
+                // 原生 ToggleSwitch：On（白点靠右）= 独立控制；Off（白点靠左）= 同时控制
+                if (SwCurveMode != null && SwCurveMode.IsOn != each) SwCurveMode.IsOn = each;
                 PaintCurveTab(BtnFan1, _curveFanSel == 0);
                 PaintCurveTab(BtnFan2, _curveFanSel == 1);
                 UpdateCurveHint();
@@ -2064,9 +2377,10 @@ namespace FanUi
             if (_presetMode != 2) return;
             TxtCurveHint.Text = "纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。\n"
                 + (_curveSplit
-                    ? "现在编辑的是「风扇 " + (_curveFanSel + 1) + "」，两个风扇各用各的曲线。\n"
+                    ? "现在编辑的是「" + (_curveFanSel == 0 ? "CPU 风扇" : "GPU 风扇") + "」，两个风扇各用各的曲线。\n"
                     : "这一条曲线同时给两个风扇用；想让两个风扇不一样，把上面的开关拨到「独立控制」。\n")
-                + "最右的 ≥95 °C 档由核心固定 6000 RPM（空心灰点，不可拖）；改完点【应用曲线】才生效。";
+                + "鼠标拖动圆点，或点一下曲线区后用 ←/→ 换档位、↑/↓ 调速（按住 Shift 一次 500 RPM）。\n"
+                + "改完点【应用曲线】才生效。";
         }
 
         private void RefreshApplyButton()
@@ -2075,9 +2389,6 @@ namespace FanUi
                 ? (_presetMode == 0 ? "安静档无需应用" : "性能档无需应用")
                 : (_curveDirty ? "应用曲线  ✱" : "应用曲线");
             ApplyApplyHover();
-            if (false) BtnApply.Background = _curveDirty
-                ? (Brush)Application.Current.Resources["WarnMain"]
-                : (Brush)Application.Current.Resources["AccentMain"];
         }
 
         // =========================================================================================
@@ -2085,7 +2396,7 @@ namespace FanUi
         // =========================================================================================
         private void ApplyTheme()
         {
-            AppTheme.Apply(_dark);
+            AppTheme.Apply(_dark, _accentHex);
             if (Content is FrameworkElement rootFe)
                 rootFe.RequestedTheme = _dark ? ElementTheme.Dark : ElementTheme.Light;
             _chipOver.Clear();
@@ -2093,7 +2404,7 @@ namespace FanUi
             RootGrid.Background = (Brush)Application.Current.Resources["WindowBg"];
             Curve.ApplyTheme();
             Curve2.ApplyTheme();
-            if (GlyphTheme != null) GlyphTheme.Glyph = _dark ? "\uE706" : "\uE708";
+            if (BtnThemeToggle?.Content is FontIcon themeGlyph) themeGlyph.Glyph = _dark ? "\uE706" : "\uE708";
             ToolTipService.SetToolTip(BtnThemeToggle, _dark ? "切换到浅色主题" : "切换到深色主题");
             ApplyButtonHovers();
             SetNavActive(_navPage);
@@ -2107,6 +2418,220 @@ namespace FanUi
             UpdateCurveModeUi();
             ApplySliderAccent();
             HighlightPill(_pwrPreset);
+            UpdateAccentUi();
+            UpdateBarGradientUi();
+            // 更换强调色后清掉正在进行的chip颜色动画，并在当前指针状态下立即重绘。
+            foreach (var chip in _chips)
+            {
+                if (_chipBrush.TryGetValue(chip, out var brush) && brush != null)
+                    for (int i = _fades.Count - 1; i >= 0; i--)
+                        if (ReferenceEquals(_fades[i].Brush, brush)) _fades.RemoveAt(i);
+                ApplyChipPaint(chip);
+            }
+        }
+
+        private static readonly string[] AccentPresetNames =
+            { "玫红", "橙色", "金色", "绿色", "青色", "蓝色", "紫色" };
+        private static readonly string[] AccentPresetHex =
+            { "FF1F4F", "FF7A00", "FFC300", "00C466", "00B4D8", "1F7BFF", "8B4DFF" };
+        // 旧版预设色：读取时迁移到新的鲜艳预设，避免升级后已选预设变成未高亮的"自定义"。
+        private static readonly string[] AccentLegacyHex =
+            { "FF2D3D", "F07828", "D6A514", "25A96A", "159EB5", "3978D4", "8B5CC7" };
+        private Button[] AccentPresetButtons => new Button[]
+            { BtnAccentRose, BtnAccentOrange, BtnAccentGold, BtnAccentGreen, BtnAccentCyan, BtnAccentBlue, BtnAccentPurple };
+
+        private static string ColorHex(Windows.UI.Color color)
+            => color.R.ToString("X2") + color.G.ToString("X2") + color.B.ToString("X2");
+
+        private void UpdateAccentUi()
+        {
+            if (AccentPreview == null || TxtAccentHex == null) return;
+            // 色块呈现用户选的原始色；实际界面色由 AppTheme 按背景对比度微调。
+            var picked = AppTheme.TryParseHex(_accentHex, out var saved)
+                ? saved : Windows.UI.Color.FromArgb(255, 255, 31, 79);
+            AccentPreview.Background = new SolidColorBrush(picked);
+            TxtAccentHex.Text = "#" + ColorHex(picked);
+            var buttons = AccentPresetButtons;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                bool selected = _accentHex == null ? i == 0
+                    : string.Equals(_accentHex, AccentPresetHex[i], StringComparison.OrdinalIgnoreCase);
+                buttons[i].BorderBrush = new SolidColorBrush(selected ? _cAccent : ResColor("CardBorder", HovOutline));
+                buttons[i].BorderThickness = new Thickness(selected ? 2 : 1);
+            }
+        }
+
+        private void OnAccentPreset(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is Button button) || !(button.Tag is string hex) || !AppTheme.TryParseHex(hex, out _)) return;
+            _accentHex = hex.ToUpperInvariant();
+            ApplyTheme();
+            SaveSettings();
+            int index = Array.IndexOf(AccentPresetHex, _accentHex);
+            SetStatus("强调色已切换为「" + (index >= 0 ? AccentPresetNames[index] : "自定义") + "」", false);
+        }
+
+        private async void OnAccentPick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var initial = AppTheme.TryParseHex(_accentHex, out var savedAccent)
+                    ? savedAccent
+                    : ResColor("AccentMain", Windows.UI.Color.FromArgb(255, 255, 31, 79));
+                var picker = new ColorPicker
+                {
+                    Color = initial,
+                    IsAlphaEnabled = false,
+                    IsColorChannelTextInputVisible = true,
+                    IsColorPreviewVisible = true,
+                    IsMoreButtonVisible = true,
+                    MinWidth = 320,
+                    MaxWidth = 420
+                };
+                var hexPreview = new TextBlock
+                {
+                    Text = "#" + ColorHex(initial),
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 13,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var previewSwatch = new Border
+                {
+                    Width = 24,
+                    Height = 24,
+                    CornerRadius = new CornerRadius(12),
+                    BorderThickness = new Thickness(1),
+                    BorderBrush = (Brush)Application.Current.Resources["CardBorder"],
+                    Background = new SolidColorBrush(initial),
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                var content = new StackPanel { Spacing = 8 };
+                content.Children.Add(picker);
+                var previewRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                previewRow.Children.Add(previewSwatch);
+                previewRow.Children.Add(hexPreview);
+                content.Children.Add(previewRow);
+                picker.ColorChanged += (s, args) =>
+                {
+                    previewSwatch.Background = new SolidColorBrush(args.NewColor);
+                    hexPreview.Text = "#" + ColorHex(args.NewColor);
+                };
+
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = RootGrid.XamlRoot,
+                    Title = "自定义强调色",
+                    Content = content,
+                    PrimaryButtonText = "应用",
+                    CloseButtonText = "取消",
+                    DefaultButton = ContentDialogButton.Primary
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+
+                _accentHex = ColorHex(picker.Color);
+                ApplyTheme();
+                SaveSettings();
+                SetStatus("自定义强调色已应用：#" + _accentHex, false);
+            }
+            catch (Exception ex)
+            {
+                Program.Error("打开自定义颜色选择器失败：\r\n\r\n" + ex.Message);
+            }
+        }
+
+        private void OnAccentReset(object sender, RoutedEventArgs e)
+        {
+            _accentHex = null;
+            ApplyTheme();
+            SaveSettings();
+            SetStatus("强调色已恢复默认", false);
+        }
+
+        private static Windows.UI.Color ResolveBarColor(string hex, Windows.UI.Color fallback)
+            => AppTheme.TryParseHex(hex, out var value) ? value : fallback;
+
+        private void UpdateBarGradientUi()
+        {
+            var start = ResolveBarColor(_barStartHex, DefaultBarStart);
+            var end = ResolveBarColor(_barEndHex, DefaultBarEnd);
+            if (TxtBarStartHex != null) TxtBarStartHex.Text = "#" + ColorHex(start);
+            if (TxtBarEndHex != null) TxtBarEndHex.Text = "#" + ColorHex(end);
+            if (BarStartPreview != null) BarStartPreview.Background = new SolidColorBrush(start);
+            if (BarEndPreview != null) BarEndPreview.Background = new SolidColorBrush(end);
+            try
+            {
+                // XAML里的这些条使用StaticResource，必须修改共享画刷本体，替换资源键不会刷新已加载控件。
+                if (RootGrid.Resources["BarGradient"] is LinearGradientBrush brush)
+                {
+                    while (brush.GradientStops.Count < 5) brush.GradientStops.Add(new GradientStop());
+                    var colors = _barStartHex == null && _barEndHex == null
+                        ? new[]
+                        {
+                            Windows.UI.Color.FromArgb(255, 0x2F, 0x5B, 0xFF),
+                            Windows.UI.Color.FromArgb(255, 0x7A, 0x46, 0xFF),
+                            Windows.UI.Color.FromArgb(255, 0xC6, 0x2C, 0xC4),
+                            Windows.UI.Color.FromArgb(255, 0xF3, 0x20, 0x50),
+                            Windows.UI.Color.FromArgb(255, 0xFF, 0x1A, 0x2E)
+                        }
+                        : new[] { start, Blend(start, end, 0.70), Blend(start, end, 0.50), Blend(start, end, 0.28), end };
+                    var offsets = new[] { 0.00, 0.34, 0.62, 0.84, 1.00 };
+                    for (int i = 0; i < 5; i++)
+                    {
+                        brush.GradientStops[i].Color = colors[i];
+                        brush.GradientStops[i].Offset = offsets[i];
+                    }
+                    while (brush.GradientStops.Count > 5) brush.GradientStops.RemoveAt(brush.GradientStops.Count - 1);
+                }
+            }
+            catch { }
+            try { MemBarFill.Background = MemBarGradientBrush(); } catch { }
+        }
+
+        private async void PickBarColor(bool isStart)
+        {
+            try
+            {
+                string current = isStart ? _barStartHex : _barEndHex;
+                var initial = ResolveBarColor(current, isStart ? DefaultBarStart : DefaultBarEnd);
+                var picker = new ColorPicker
+                {
+                    Color = initial,
+                    IsAlphaEnabled = false,
+                    IsColorChannelTextInputVisible = true,
+                    IsColorPreviewVisible = true,
+                    IsMoreButtonVisible = true,
+                    MinWidth = 320,
+                    MaxWidth = 420
+                };
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = RootGrid.XamlRoot,
+                    Title = isStart ? "选择进度条起始色" : "选择进度条结束色",
+                    Content = picker,
+                    PrimaryButtonText = "应用",
+                    CloseButtonText = "取消",
+                    DefaultButton = ContentDialogButton.Primary
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                if (isStart) _barStartHex = ColorHex(picker.Color);
+                else _barEndHex = ColorHex(picker.Color);
+                UpdateBarGradientUi();
+                SaveSettings();
+                SetStatus("进度条颜色已保存", false);
+            }
+            catch (Exception ex) { Program.Error("打开进度条颜色选择器失败：\\r\\n\\r\\n" + ex.Message); }
+        }
+
+        private void OnBarStartPick(object sender, RoutedEventArgs e) => PickBarColor(true);
+        private void OnBarEndPick(object sender, RoutedEventArgs e) => PickBarColor(false);
+        private void OnBarReset(object sender, RoutedEventArgs e)
+        {
+            _barStartHex = null;
+            _barEndHex = null;
+            UpdateBarGradientUi();
+            SaveSettings();
+            SetStatus("进度条渐变已恢复默认", false);
         }
 
         // --- 最小窗口尺寸：WinUI 3 没有公开接口，只能用 WM_GETMINMAXINFO ---
@@ -2227,9 +2752,9 @@ namespace FanUi
                 tb.ButtonInactiveBackgroundColor = clear;
                 tb.ButtonForegroundColor = fg;
                 tb.ButtonInactiveForegroundColor = dim;
-                tb.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(46, 255, 45, 61);
+                tb.ButtonHoverBackgroundColor = ((SolidColorBrush)Application.Current.Resources["AccentSoft"]).Color;
                 tb.ButtonHoverForegroundColor = fg;
-                tb.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(80, 255, 45, 61);
+                tb.ButtonPressedBackgroundColor = ((SolidColorBrush)Application.Current.Resources["AccentSoftPress"]).Color;
                 tb.ButtonPressedForegroundColor = fg;
 
                 UpdateTitleBarPassthrough();
@@ -2394,12 +2919,9 @@ namespace FanUi
 #endif
                 UpdateBootHint();
                 SwSetReload.IsOn = _autoReloadCfg;
-                NumSetPoll.Value = _pollSec;
-                TxtSetPoll.Text = _pollSec + " 秒";
+                if (BoxSetPoll != null) BoxSetPoll.Text = _pollSec.ToString();
                 CancelHotkeyCapture();
                 UpdateHotkeyUi();
-                PaintSwitch(SwSetBoot, _cAccent, _hovAccent, _prsAccent);
-                PaintSwitch(SwSetReload, _cAccent, _hovAccent, _prsAccent);
             }
             catch { }
             finally { _loadingSet = false; }
@@ -2490,7 +3012,7 @@ namespace FanUi
             {
                 TxtDiag.Visibility = Visibility.Visible;
                 DiagRow.Visibility = Visibility.Visible;
-                TxtDiag.Text = "正在做风扇控制校准（只读扫描，约 10–30 秒）…";
+                TxtDiag.Text = "正在做风扇控制校准（多轮扫描 + 回读验证，约 20–60 秒）…";
                 string report = await System.Threading.Tasks.Task.Run(() => Services.Diagnostics.CalibrateEc());
                 TxtDiag.Text = report;
                 _diagCleared = false;
@@ -2583,16 +3105,85 @@ namespace FanUi
             SaveSettings();
         }
 
-        private void OnSetPollChanged(object sender, EventArgs e)
+        // ---------- 数据刷新间隔：直接输入数字（1–10 秒） ----------
+        private void OnPollBoxBeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args)
+        {
+            // 只允许数字，最多两位
+            string t = args.NewText ?? "";
+            if (t.Length > 2) { args.Cancel = true; return; }
+            for (int i = 0; i < t.Length; i++)
+                if (t[i] < '0' || t[i] > '9') { args.Cancel = true; return; }
+        }
+
+        private void OnPollBoxKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter)
+            {
+                e.Handled = true;
+                CommitPollBox();
+                try { if (_presetMode == 2) Curve.Focus(FocusState.Programmatic); } catch { }
+            }
+            else if (e.Key == Windows.System.VirtualKey.Escape)
+            {
+                e.Handled = true;
+                CancelPollBox();
+            }
+        }
+
+        private void OnPollBoxLostFocus(object sender, RoutedEventArgs e)
+        {
+            CommitPollBox();
+        }
+
+        private bool IsPollBoxFocused()
+        {
+            try { return ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot), BoxSetPoll); }
+            catch { return false; }
+        }
+
+        private void CancelPollBox()
+        {
+            try { BoxSetPoll.Text = _pollSec.ToString(); } catch { }
+            try { if (_presetMode == 2) Curve.Focus(FocusState.Programmatic); } catch { }
+        }
+
+        /// <summary>把输入框里的数字落成刷新间隔（1–10 秒）；非法输入还原为当前值。</summary>
+        private void CommitPollBox()
         {
             if (_loadingSet) return;
-            int v = (int)Math.Round(NumSetPoll.Value);
-            if (v < 2) v = 2;
+            try
+            {
+                int v;
+                if (!int.TryParse((BoxSetPoll.Text ?? "").Trim(), out v)) { BoxSetPoll.Text = _pollSec.ToString(); return; }
+                ApplyPoll(v);
+            }
+            catch { }
+        }
+
+        /// <summary>把刷新间隔夹到 1–10 秒并立即生效、写回 ui.ini。</summary>
+        private void ApplyPoll(int v)
+        {
+            if (v < 1) v = 1;
             if (v > 10) v = 10;
+            try { if (BoxSetPoll != null) BoxSetPoll.Text = v.ToString(); } catch { }
+            if (v == _pollSec) return;
             _pollSec = v;
-            if (TxtSetPoll != null) TxtSetPoll.Text = v + " 秒";
             try { _sampleTimer.Interval = TimeSpan.FromSeconds(v); } catch { }
             SaveSettings();
+            SetStatus("数据刷新间隔已改为 " + v + " 秒", false);
+        }
+
+        // 右侧「− / +」按钮：先把框里没提交的数字收下来，再在它的基础上 ±1 秒。
+        private void OnPollMinus(object sender, RoutedEventArgs e)
+        {
+            CommitPollBox();
+            ApplyPoll(_pollSec - 1);
+        }
+
+        private void OnPollPlus(object sender, RoutedEventArgs e)
+        {
+            CommitPollBox();
+            ApplyPoll(_pollSec + 1);
         }
 
         private void OnReadKernelCurve(object sender, RoutedEventArgs e)
@@ -2812,9 +3403,33 @@ namespace FanUi
 
         private void OnRootPreviewKey(object sender, KeyRoutedEventArgs e)
         {
+            // 数据刷新间隔输入框：正在输入时按键让给 TextBox（回车提交、Esc 还原），方向键等照常编辑
+            if (IsPollBoxFocused())
+            {
+                if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; CommitPollBox(); try { if (_presetMode == 2) Curve.Focus(FocusState.Programmatic); } catch { } }
+                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; CancelPollBox(); }
+                return;
+            }
+            // 曲线编辑器是界面上唯一允许键盘操作的地方：焦点在它身上时方向键放行（由它自己处理并标记 Handled）
+            if (IsCurveEditorFocused())
+            {
+                switch (e.Key)
+                {
+                    case Windows.System.VirtualKey.Left:
+                    case Windows.System.VirtualKey.Right:
+                    case Windows.System.VirtualKey.Up:
+                    case Windows.System.VirtualKey.Down:
+                        return;
+                }
+            }
+            // 自定义档：不用先点一下曲线，方向键直接调当前曲线（焦点不在编辑器时由这里直通）
+            if (_presetMode == 2)
+            {
+                var ed = (Curve2 != null && Curve2.Visibility == Visibility.Visible) ? Curve2 : Curve;
+                if (ed != null && ed.HandleKey(e.Key)) { e.Handled = true; return; }
+            }
             switch (e.Key)
             {
-                case Windows.System.VirtualKey.Tab:
                 case Windows.System.VirtualKey.Space:
                 case Windows.System.VirtualKey.Enter:
                 case Windows.System.VirtualKey.Up:
@@ -2834,10 +3449,21 @@ namespace FanUi
         {
             try
             {
-                if (e.NewFocusedElement is Microsoft.UI.Xaml.Controls.Control)
+                // 曲线编辑器要收键盘方向键，是唯一例外；其它 Control 仍然不收焦点（没有焦点就没有焦点框）
+                if (e.NewFocusedElement is Microsoft.UI.Xaml.Controls.Control c && !(c is FanUi.Controls.CurveEditor) && !ReferenceEquals(c, BoxSetPoll))
                     e.Cancel = true;   // 任何 Control 都不收焦点：没有焦点就没有焦点框
             }
             catch { }
+        }
+
+        private bool IsCurveEditorFocused()
+        {
+            try
+            {
+                var f = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+                return f is FanUi.Controls.CurveEditor;
+            }
+            catch { return false; }
         }
 
         private static void DisableTabStops(DependencyObject root)
@@ -2968,26 +3594,76 @@ namespace FanUi
         private Windows.UI.Color PrsOutline => _dark
             ? Windows.UI.Color.FromArgb(255, 0x3A, 0x3A, 0x45)
             : Windows.UI.Color.FromArgb(255, 0xD0, 0xD0, 0xDA);
-        // 强调色也要跟题色：浅色下用深一点的 #D91F33，否则实心按钮比 chip 亮一截
+        // 强调色也要跟题色：浅色下用深一点的 #D9143F，否则实心按钮比 chip 亮一截
         private Windows.UI.Color _cAccent => ResColor("AccentMain", _dark
             ? Windows.UI.Color.FromArgb(255, 0xFF, 0x2D, 0x3D)
             : Windows.UI.Color.FromArgb(255, 0xD9, 0x1F, 0x33));
-        private Windows.UI.Color _hovAccent => _dark
-            ? Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x63)
-            : Windows.UI.Color.FromArgb(255, 0xE8, 0x3A, 0x4C);
-        private Windows.UI.Color _prsAccent => _dark
-            ? Windows.UI.Color.FromArgb(255, 0xD8, 0x20, 0x2F)
-            : Windows.UI.Color.FromArgb(255, 0xB8, 0x18, 0x2A);
-        // 选中态用「深色底 + 亮字/亮边」，不做整块实心高亮
-        private Windows.UI.Color _cAccentTint => _dark
-            ? Windows.UI.Color.FromArgb(255, 0x33, 0x13, 0x18)
-            : Windows.UI.Color.FromArgb(255, 0xFD, 0xE3, 0xE6);
-        private Windows.UI.Color _hovAccentTint => _dark
-            ? Windows.UI.Color.FromArgb(255, 0x43, 0x1B, 0x22)
-            : Windows.UI.Color.FromArgb(255, 0xF8, 0xD0, 0xD6);
-        private Windows.UI.Color _prsAccentTint => _dark
-            ? Windows.UI.Color.FromArgb(255, 0x28, 0x10, 0x14)
-            : Windows.UI.Color.FromArgb(255, 0xEF, 0xBD, 0xC5);
+        // 默认强调色下的悬停/按下必须和上一版完全一致（悬停提亮、按下压暗）。
+        private Windows.UI.Color _hovAccent => _accentHex == null
+            ? (_dark ? Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x63) : Windows.UI.Color.FromArgb(255, 0xE8, 0x3A, 0x4C))
+            : Blend(_cAccent, Windows.UI.Color.FromArgb(255, 255, 255, 255), _dark ? 0.86 : 0.94);
+        private Windows.UI.Color _prsAccent => _accentHex == null
+            ? (_dark ? Windows.UI.Color.FromArgb(255, 0xD8, 0x20, 0x2F) : Windows.UI.Color.FromArgb(255, 0xB8, 0x18, 0x2A))
+            : Blend(_cAccent, Windows.UI.Color.FromArgb(255, 0, 0, 0), 0.82);
+        // 选中态用「深色底 + 亮字/亮边」，不做整块实心高亮：默认配色沿用上一版的三个底色；
+        // 只有选了其它强调色时才按同样的淡色比例从强调色混出来。
+        private Windows.UI.Color _cAccentTint => _accentHex == null
+            ? (_dark ? Windows.UI.Color.FromArgb(255, 0x33, 0x13, 0x18) : Windows.UI.Color.FromArgb(255, 0xFD, 0xE3, 0xE6))
+            : AccentTint(_dark ? 0.128 : 0.125);
+        private Windows.UI.Color _hovAccentTint => _accentHex == null
+            ? (_dark ? Windows.UI.Color.FromArgb(255, 0x43, 0x1B, 0x22) : Windows.UI.Color.FromArgb(255, 0xF8, 0xD0, 0xD6))
+            : AccentTint(_dark ? 0.197 : 0.21);
+        private Windows.UI.Color _prsAccentTint => _accentHex == null
+            ? (_dark ? Windows.UI.Color.FromArgb(255, 0x28, 0x10, 0x14) : Windows.UI.Color.FromArgb(255, 0xEF, 0xBD, 0xC5))
+            : AccentTint(_dark ? 0.081 : 0.28);
+        // 选中按钮上的字仍用强调色本身（不再改成黑/白实心字）。
+        private Windows.UI.Color _accentTintText => _cAccent;
+
+        private Windows.UI.Color AccentTint(double accentAmount)
+        {
+            var surface = _dark
+                ? ResColor("CardBg", Windows.UI.Color.FromArgb(255, 0x15, 0x15, 0x1A))
+                : Windows.UI.Color.FromArgb(255, 255, 255, 255);
+            return Blend(_cAccent, surface, accentAmount);
+        }
+
+        private static Windows.UI.Color BestTextOn(params Windows.UI.Color[] backgrounds)
+        {
+            var black = Windows.UI.Color.FromArgb(255, 0, 0, 0);
+            var white = Windows.UI.Color.FromArgb(255, 255, 255, 255);
+            double blackMin = double.MaxValue, whiteMin = double.MaxValue;
+            foreach (var background in backgrounds)
+            {
+                blackMin = Math.Min(blackMin, ContrastRatio(black, background));
+                whiteMin = Math.Min(whiteMin, ContrastRatio(white, background));
+            }
+            return blackMin >= whiteMin ? black : white;
+        }
+
+        private static double ContrastRatio(Windows.UI.Color a, Windows.UI.Color b)
+        {
+            double la = RelativeLuminance(a), lb = RelativeLuminance(b);
+            return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        }
+
+        private static double RelativeLuminance(Windows.UI.Color color)
+        {
+            static double Linear(double value)
+                => value <= 0.04045 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
+            return 0.2126 * Linear(color.R / 255.0)
+                 + 0.7152 * Linear(color.G / 255.0)
+                 + 0.0722 * Linear(color.B / 255.0);
+        }
+
+        private static Windows.UI.Color Blend(Windows.UI.Color foreground, Windows.UI.Color background, double foregroundAmount)
+        {
+            foregroundAmount = Math.Max(0, Math.Min(1, foregroundAmount));
+            double backAmount = 1.0 - foregroundAmount;
+            return Windows.UI.Color.FromArgb(255,
+                (byte)Math.Round(foreground.R * foregroundAmount + background.R * backAmount),
+                (byte)Math.Round(foreground.G * foregroundAmount + background.G * backAmount),
+                (byte)Math.Round(foreground.B * foregroundAmount + background.B * backAmount));
+        }
 
         // 功耗域 = 与主强调色同一套红（Operating Mode / 功耗上限 / 整机开关都用它）
         private Windows.UI.Color _cVioletA => _cAccent;
@@ -3036,7 +3712,11 @@ namespace FanUi
             if (!ReferenceEquals(b.Background, p.Brush))
                 b.Background = p.Brush;
             _paint[b] = p;
-            FadeTo(p.Brush, p.Over ? (p.Down ? p.Press : p.Hover) : p.Base);
+            // 主题切换时取消该按钮旧主题的淡入动画，否则旧颜色会在后续帧里覆盖新色。
+            for (int i = _fades.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(_fades[i].Brush, p.Brush)) _fades.RemoveAt(i);
+            // 主题色切换后必须在本帧同步重绘，不能等待指针下一次移动或淡入计时器。
+            p.Brush.Color = p.Over ? (p.Down ? p.Press : p.Hover) : p.Base;
         }
 
         private bool _sweeping;
@@ -3284,10 +3964,15 @@ namespace FanUi
                     _chipBdBrush[t] = bdBr;
                     t.BorderBrush = bdBr;
                 }
-                var wantFg = on || over ? accent : dim;
-                var wantBd = on || over ? accent : border;
-                if (!SameColor(fgBr.Color, wantFg)) fgBr.Color = wantFg;
-                if (!SameColor(bdBr.Color, wantBd)) bdBr.Color = wantBd;
+            var wantFg = on || over ? accent : dim;
+            var wantBd = on || over ? accent : border;
+            if (!SameColor(fgBr.Color, wantFg)) fgBr.Color = wantFg;
+            if (!SameColor(bdBr.Color, wantBd)) bdBr.Color = wantBd;
+
+            // 切换强调色时直接落到当前目标色，取消同一画刷上尚未完成的 hover fade。
+            for (int i = _fades.Count - 1; i >= 0; i--)
+                if (ReferenceEquals(_fades[i].Brush, br)) _fades.RemoveAt(i);
+            br.Color = bgc;
 
                 // 和其它按钮一样：悬停 1.03、按下 0.94
                 if (down) Motion.PressScale(t, true);
@@ -3312,71 +3997,6 @@ namespace FanUi
             SaveSettings();
         }
 
-        private void ApplySwitchAccent()
-        {
-            if (SwAutoClean == null) return;
-            try
-            {
-                var on = new SolidColorBrush(_cGreen);
-                var knob = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0xFF, 0xFF));
-                SwAutoClean.Resources["ToggleSwitchFillOn"] = on;
-                SwAutoClean.Resources["ToggleSwitchFillOnPointerOver"] = new SolidColorBrush(_hovGreen);
-                SwAutoClean.Resources["ToggleSwitchFillOnPressed"] = new SolidColorBrush(_prsGreen);
-                SwAutoClean.Resources["ToggleSwitchStrokeOn"] = on;
-                SwAutoClean.Resources["ToggleSwitchKnobFillOn"] = knob;
-                SwAutoClean.Resources["ToggleSwitchKnobFillOnPointerOver"] = knob;
-                SwAutoClean.Resources["ToggleSwitchKnobFillOnPressed"] = knob;
-                SwAutoClean.Resources["ToggleSwitchKnobFillOnDisabled"] = knob;
-                SwAutoClean.Resources["ToggleSwitchStrokeOnPointerOver"] = new SolidColorBrush(_hovGreen);
-                SwAutoClean.Resources["ToggleSwitchStrokeOnPressed"] = new SolidColorBrush(_prsGreen);
-            }
-            catch { }
-        }
-
-        /// <summary>CPU 睿频那个开关跟性能模式/显卡模式同属紫色域，别用系统强调色。</summary>
-        private void ApplyTurboSwitchAccent()
-        {
-            if (SwTurbo == null) return;
-            try
-            {
-                var on = new SolidColorBrush(_cVioletA);
-                var knob = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0xFF, 0xFF));
-                SwTurbo.Resources["ToggleSwitchFillOn"] = on;
-                SwTurbo.Resources["ToggleSwitchFillOnPointerOver"] = new SolidColorBrush(_hovVioletA);
-                SwTurbo.Resources["ToggleSwitchFillOnPressed"] = new SolidColorBrush(_prsVioletA);
-                SwTurbo.Resources["ToggleSwitchStrokeOn"] = on;
-                SwTurbo.Resources["ToggleSwitchStrokeOnPointerOver"] = new SolidColorBrush(_hovVioletA);
-                SwTurbo.Resources["ToggleSwitchStrokeOnPressed"] = new SolidColorBrush(_prsVioletA);
-                SwTurbo.Resources["ToggleSwitchKnobFillOn"] = knob;
-                SwTurbo.Resources["ToggleSwitchKnobFillOnPointerOver"] = knob;
-                SwTurbo.Resources["ToggleSwitchKnobFillOnPressed"] = knob;
-                SwTurbo.Resources["ToggleSwitchKnobFillOnDisabled"] = knob;
-            }
-            catch { }
-        }
-
-        /// <summary>给任意 ToggleSwitch 上色（默认它吃系统强调色，和界面配色不搭）。</summary>
-        private static void PaintSwitch(ToggleSwitch sw, Windows.UI.Color c, Windows.UI.Color hov, Windows.UI.Color prs)
-        {
-            if (sw == null) return;
-            try
-            {
-                var on = new SolidColorBrush(c);
-                var knob = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0xFF, 0xFF));
-                sw.Resources["ToggleSwitchFillOn"] = on;
-                sw.Resources["ToggleSwitchFillOnPointerOver"] = new SolidColorBrush(hov);
-                sw.Resources["ToggleSwitchFillOnPressed"] = new SolidColorBrush(prs);
-                sw.Resources["ToggleSwitchStrokeOn"] = on;
-                sw.Resources["ToggleSwitchStrokeOnPointerOver"] = new SolidColorBrush(hov);
-                sw.Resources["ToggleSwitchStrokeOnPressed"] = new SolidColorBrush(prs);
-                sw.Resources["ToggleSwitchKnobFillOn"] = knob;
-                sw.Resources["ToggleSwitchKnobFillOnPointerOver"] = knob;
-                sw.Resources["ToggleSwitchKnobFillOnPressed"] = knob;
-                sw.Resources["ToggleSwitchKnobFillOnDisabled"] = knob;
-            }
-            catch { }
-        }
-
         private void ApplySliderColors(Controls.FlatSlider s, Windows.UI.Color c)
         {
             if (s == null) return;
@@ -3390,7 +4010,6 @@ namespace FanUi
             ApplySliderColors(NumFastW, _cVioletA);
             ApplySliderColors(NumTctlW, _cVioletA);
             ApplySliderColors(NumMemThreshold, _cGreen);
-            ApplySliderColors(NumSetPoll, _cAccent);
             try
             {
                 TxtSlowW.Foreground = new SolidColorBrush(_cVioletA);
@@ -3422,14 +4041,17 @@ namespace FanUi
         private void ApplyButtonHovers()
         {
             foreach (var b in new Button[] { BtnQuiet, BtnPerf, BtnCustom, BtnReloadCfg, BtnExit, BtnSvcInstall, BtnSvcUninstall,
+                BtnBarStartPick, BtnBarEndPick, BtnBarReset, BtnNavDiagnostics, BtnAppearance,
                 BtnPwrQuiet, BtnPwrBal, BtnPwrPerf, BtnThemeToggle, BtnHotkeyRecord, BtnHotkeyClear,
                 BtnDiag, BtnDiagCopy, BtnEcCal, BtnDiagClear, BtnRepoLink, BtnReleaseLink, BtnEvents,
-                BtnFan1, BtnFan2 })
+                BtnFan1, BtnFan2, BtnPollMinus, BtnPollPlus, BtnCurveImport, BtnCurveExport,
+                BtnAccentRose, BtnAccentOrange, BtnAccentGold, BtnAccentGreen, BtnAccentCyan, BtnAccentBlue, BtnAccentPurple,
+                BtnAccentPick, BtnAccentReset })
                 PaintButton(b, _cOutline, HovOutline, PrsOutline);
 
             // 「立即清理内存」固定用选中档的配色：浅红底 + 红字 + 红边（与风扇模式的选中按钮一致）
             PaintButton(BtnMemClean, _cAccentTint, _hovAccentTint, _prsAccentTint);
-            BtnMemClean.Foreground = new SolidColorBrush(_cAccent);
+            BtnMemClean.Foreground = new SolidColorBrush(_accentTintText);
             BtnMemClean.BorderBrush = (Brush)Application.Current.Resources["AccentMain"];
 
             // 左侧导航：选中的一项只放大不变色（见 ApplyNavHover）
@@ -3445,8 +4067,6 @@ namespace FanUi
             BtnTctlApply.Foreground = new SolidColorBrush(_cVioletA);
             BtnTctlApply.BorderBrush = new SolidColorBrush(_cVioletA);
             ApplySliderAccent();
-            ApplySwitchAccent();
-            ApplyTurboSwitchAccent();
             ApplyApplyHover();
             ApplyChips();
         }
@@ -3502,11 +4122,17 @@ namespace FanUi
                 PaintButton(BtnApply, dis, dis, dis);
                 return;
             }
-            BtnApply.Foreground = (Brush)Application.Current.Resources["OnAccent"];
-            PaintButton(BtnApply,
-                _curveDirty ? _cWarn : _cAccent,
-                _curveDirty ? _hovWarn : _hovAccent,
-                _curveDirty ? _prsWarn : _prsAccent);
+            if (_curveDirty)
+            {
+                // 有未应用的改动：用强调色淡底 + 强调色字，和主题同一套配色
+                BtnApply.Foreground = new SolidColorBrush(_accentTintText);
+                PaintButton(BtnApply, _cAccentTint, _hovAccentTint, _prsAccentTint);
+            }
+            else
+            {
+                BtnApply.Foreground = (Brush)Application.Current.Resources["OnAccent"];
+                PaintButton(BtnApply, _cAccent, _hovAccent, _prsAccent);
+            }
         }
 
         private readonly bool _startHidden;
@@ -3711,8 +4337,15 @@ namespace FanUi
                 switch (k)
                 {
                     case "theme": _dark = v != "light"; break;
-                    case "poll": if (int.TryParse(v, out int p)) _pollSec = Math.Clamp(p, 2, 10); break;
-                    case "preset": int.TryParse(v, out _presetMode); break;
+                    case "accent":
+                        _accentHex = AppTheme.TryParseHex(v, out _) ? v.Trim().TrimStart('#').ToUpperInvariant() : null;
+                        int legacyAccent = Array.IndexOf(AccentLegacyHex, _accentHex);
+                        if (legacyAccent >= 0) _accentHex = AccentPresetHex[legacyAccent];
+                        break;
+                    case "barStart": _barStartHex = AppTheme.TryParseHex(v, out _) ? v.Trim().TrimStart('#').ToUpperInvariant() : null; break;
+                    case "barEnd": _barEndHex = AppTheme.TryParseHex(v, out _) ? v.Trim().TrimStart('#').ToUpperInvariant() : null; break;
+                    case "poll": if (int.TryParse(v, out int p)) _pollSec = Math.Clamp(p, 1, 10); break;
+                    case "preset": if (int.TryParse(v, out int pm) && pm >= 0 && pm <= 2) _presetMode = pm; break;
                     case "pwrPreset": int.TryParse(v, out _pwrPreset); if (_pwrPreset == 3) _pwrPreset = 2; break;
                     case "pwrSlow": if (int.TryParse(v, out int ps)) _pwrSlow = Math.Clamp(ps, 15, 80); break;
                     case "pwrFast": if (int.TryParse(v, out int pf)) _pwrFast = Math.Clamp(pf, 15, 96); break;
@@ -3725,6 +4358,7 @@ namespace FanUi
                     case "curveMode": _curveSplit = v == "1"; break;
                     case "curve1": _customValues = ParseCurveText(v); break;
                     case "curve2": _customValues2 = ParseCurveText(v); break;
+                    case "curveUnified": _unifiedValues = ParseCurveText(v); break;
                     case "bootMode": _bootNoUac = v == "noUac"; break;
                     case "tpHotkey": if (int.TryParse(v, out int hk0)) _hkVk[0] = (hk0 >= 0 && hk0 < 0x100) ? hk0 : 0; break;
                     case "tpHotkeyMod": if (int.TryParse(v, out int hm0)) _hkMod[0] = (hm0 > 0 && hm0 < 16) ? hm0 : 0; break;
@@ -3744,6 +4378,9 @@ namespace FanUi
         {
             var sb = new StringBuilder();
             sb.AppendLine("theme=" + (_dark ? "dark" : "light"));
+            sb.AppendLine("accent=" + (_accentHex ?? ""));
+            sb.AppendLine("barStart=" + (_barStartHex ?? ""));
+            sb.AppendLine("barEnd=" + (_barEndHex ?? ""));
             sb.AppendLine("poll=" + _pollSec);
             sb.AppendLine("preset=" + _presetMode);
             sb.AppendLine("pwrPreset=" + _pwrPreset);
@@ -3763,6 +4400,7 @@ namespace FanUi
             sb.AppendLine("winHotkeyMod=" + _hkMod[1]);
             sb.AppendLine("curve1=" + CurveText(_customValues));
             sb.AppendLine("curve2=" + CurveText(_customValues2));
+            sb.AppendLine("curveUnified=" + CurveText(_unifiedValues));
             try { File.WriteAllText(_iniPath, sb.ToString(), new UTF8Encoding(false)); } catch { }
         }
 

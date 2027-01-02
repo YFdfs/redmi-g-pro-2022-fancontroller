@@ -25,10 +25,10 @@ namespace FanService
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.SetTempSource((int)a["mode"]); return null; }
                 case "core.setUnified":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.SetUnified((bool)a["on"]); return null; }
+                case "core.forceRefresh":
+                    lock (Program.CoreGate) { FanService.Kernel.FanCore.ForceRefreshSpeeds(); return null; }
                 case "core.pumpControl":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.PumpControl(); return null; }
-                case "core.overrideHotBand":
-                    lock (Program.CoreGate) { FanService.Kernel.FanCore.OverrideHotBand(); return null; }
                 case "core.pollTemp":
                     lock (Program.CoreGate) { FanService.Kernel.FanCore.PollTemperatureOnly(); return null; }
                 case "core.pollDisplay":
@@ -82,6 +82,7 @@ namespace FanService
                             cfg.SetFanRpm(1, i, (int)a["fan2"][i]);
                         }
                         cfg.WriteToCoreGlobals();
+                        FanService.Kernel.FanCore.ForceRefreshSpeeds();
                         return null;
                     }
                 case "core.writeCurveCfg":

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -12,8 +12,9 @@ using Windows.UI;
 namespace FanUi.Controls
 {
     /// <summary>
-    /// 14 档风扇曲线编辑器：拖动圆点改转速（单位百转，0~60）。
-    /// 第 0 档是 &gt;95°C，核心写死 5000 RPM、GUI 顶到 6000，只能看不能拖。
+    /// 14 档风扇曲线编辑器：拖动圆点改转速（单位百转，0~60）；也可以点一下曲线区拿到焦点后
+    /// 用键盘 ←/→ 换档位、↑/↓ 调速（Shift = 一次 500 RPM）。
+    /// 14 档全部可编辑（包括最右的 ≥95°C 档）。
     /// </summary>
     public sealed class CurveEditor : UserControl
     {
@@ -44,6 +45,8 @@ namespace FanUi.Controls
         private readonly Border _tip = new Border();
         private readonly TextBlock _tipText = new TextBlock();
         private int _hover = -1;
+        private int _sel = -1;                                   // 键盘选中的档位（0..Count-1），-1 = 没选
+        private readonly Ellipse _selRing = new Ellipse();       // 选中档位外面的圈
         private bool _readOnly;
 
         public event EventHandler ValuesChanged;
@@ -52,13 +55,26 @@ namespace FanUi.Controls
         public bool ReadOnly
         {
             get { return _readOnly; }
-            set { _readOnly = value; Layout(false); }
+            set
+            {
+                _readOnly = value;
+                if (value)
+                {
+                    _sel = -1;
+                    _hover = -1;
+                    _tip.Visibility = Visibility.Collapsed;
+                }
+                IsTabStop = !value;      // 只读（安静/默认/性能档）时不用 Tab 停在它上面
+                Layout(false);
+            }
         }
 
         public CurveEditor()
         {
             Content = _canvas;
             _canvas.Background = new SolidColorBrush(Colors.Transparent);
+            IsTabStop = true;
+            AllowFocusOnInteraction = true;   // 鼠标点一下就要把焦点拿过来，方向键才能马上用
 
             _fill.Opacity = 1.0;
             _line.StrokeThickness = 2.4;
@@ -84,6 +100,14 @@ namespace FanUi.Controls
                 _dots[i] = dot;
             }
 
+            _selRing.Width = 22;
+            _selRing.Height = 22;
+            _selRing.StrokeThickness = 1.6;
+            _selRing.Fill = new SolidColorBrush(Colors.Transparent);
+            _selRing.IsHitTestVisible = false;
+            _selRing.Visibility = Visibility.Collapsed;
+            _canvas.Children.Add(_selRing);
+
             _nowLine.StrokeThickness = 1;
             _nowLine.StrokeDashArray = new DoubleCollection { 4, 3 };
             _nowText.FontSize = 11;
@@ -106,6 +130,8 @@ namespace FanUi.Controls
             _canvas.PointerCanceled += OnReleased;
             _canvas.PointerExited += (s2, e2) => { _hover = -1; _tip.Visibility = Visibility.Collapsed; };
             _canvas.SizeChanged += (s, e) => { Layout(false); };
+            GotFocus += OnEditorGotFocus;
+            LostFocus += OnEditorLostFocus;
 
             SetDefault();
         }
@@ -130,7 +156,6 @@ namespace FanUi.Controls
             if (vals == null) return;
             for (int i = 0; i < Count && i < vals.Length; i++)
                 _values[i] = Math.Clamp(vals[i], 0, MaxValue);
-            _values[Count - 1] = 60;   // >95 档固定
             Layout(false);
         }
 
@@ -169,11 +194,12 @@ namespace FanUi.Controls
 
             foreach (var g in _grid) g.Stroke = new SolidColorBrush(border);
             foreach (var l in _labels) l.Foreground = new SolidColorBrush(dim);
+            _selRing.Stroke = new SolidColorBrush(accent);
 
             for (int i = 0; i < Count; i++)
             {
                 _dots[i].Fill = new SolidColorBrush(card);
-                _dots[i].Stroke = new SolidColorBrush(i == Count - 1 ? dim : accent);
+                _dots[i].Stroke = new SolidColorBrush(accent);
             }
             Layout(true);
         }
@@ -306,6 +332,19 @@ namespace FanUi.Controls
                 _dots[i].Visibility = _readOnly ? Visibility.Collapsed : Visibility.Visible;
             }
 
+            // 键盘/拖动选中的档位：外面套一个圈，看得出现在在调哪一个
+            if (!_readOnly && _sel >= 0 && _sel < Count)
+            {
+                var sp = pts[_sel];
+                Canvas.SetLeft(_selRing, sp.X - 11);
+                Canvas.SetTop(_selRing, sp.Y - 11);
+                _selRing.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _selRing.Visibility = Visibility.Collapsed;
+            }
+
             UpdateNowLine();
         }
 
@@ -419,7 +458,7 @@ namespace FanUi.Controls
 
             int best = -1;
             double bestDist = 26;
-            for (int i = 0; i < Count - 1; i++)   // 最后一点（>95 档）不可拖
+            for (int i = 0; i < Count; i++)
             {
                 var p = PointOf(i, _values[i]);
                 double d = Math.Sqrt((p.X - pt.X) * (p.X - pt.X) + (p.Y - pt.Y) * (p.Y - pt.Y));
@@ -431,10 +470,16 @@ namespace FanUi.Controls
                 // 没点到圆点：按横向位置吸附最近一档
                 double frac = (pt.X - _plot.Left) / Math.Max(1, _plot.Width);
                 best = (int)Math.Round(frac * (Count - 1));
-                best = Math.Clamp(best, 0, Count - 2);
+                best = Math.Clamp(best, 0, Count - 1);
             }
 
             _drag = best;
+            _sel = best;
+            // 程序化聚焦只能用 Programmatic：Pointer 这个状态只由框架的指针聚焦产生，代码调用会失败，
+            // 焦点没到编辑器 → 方向键全被主窗口吞掉，单击后没法马上用键盘调。
+            try { Focus(FocusState.Programmatic); } catch { }
+            // 单击正好落在圆点上时数值没变，ApplyDrag 不会重画；这里无条件重画一次，让选中环立刻出现。
+            Layout(false);
             ApplyDrag(pt);
             _canvas.CapturePointer(e.Pointer);
         }
@@ -496,7 +541,7 @@ namespace FanUi.Controls
         private void ApplyDrag(Point pt)
         {
             int i = _drag;
-            if (i < 0 || i >= Count - 1) return;
+            if (i < 0 || i >= Count) return;
 
             // 自由拖动：只限制在 0~6000 RPM 之间，不做单调约束
             double frac = (_plot.Bottom - pt.Y) / Math.Max(1, _plot.Height);
@@ -508,6 +553,95 @@ namespace FanUi.Controls
                 _values[i] = v;
                 Layout(false);
             }
+            // 拖动过程中气泡实时跟着走（以前只在悬停时显示，一按下去就没了）
+            _hover = i;
+            PlaceTip(i);
+            _tip.Visibility = Visibility.Visible;
+        }
+
+        // =========================================================================================
+        //  键盘操作：点一下曲线区（或 Tab 聚焦）后，←/→ 换档位、↑/↓ 调速（Shift = 一次 500 RPM）
+        // =========================================================================================
+        private void OnEditorGotFocus(object sender, RoutedEventArgs e)
+        {
+            if (_readOnly) return;
+            if (_sel < 0) _sel = Count - 2;   // 默认落在 90 °C 这一档
+            Layout(false);
+            ShowTipFor(_sel);
+        }
+
+        private void OnEditorLostFocus(object sender, RoutedEventArgs e)
+        {
+            _hover = -1;
+            if (_drag < 0) _tip.Visibility = Visibility.Collapsed;
+        }
+
+        /// <summary>供主窗口把方向键直通过来用（不依赖焦点是否在编辑器上）。返回是否已处理。</summary>
+        public bool HandleKey(Windows.System.VirtualKey key)
+        {
+            if (_readOnly) return false;
+            switch (key)
+            {
+                case Windows.System.VirtualKey.Left:
+                    MoveSel(-1);
+                    return true;
+                case Windows.System.VirtualKey.Right:
+                    MoveSel(1);
+                    return true;
+                case Windows.System.VirtualKey.Up:
+                    Nudge(IsShiftDown() ? 5 : 1);
+                    return true;
+                case Windows.System.VirtualKey.Down:
+                    Nudge(IsShiftDown() ? -5 : -1);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        protected override void OnKeyDown(KeyRoutedEventArgs e)
+        {
+            if (_readOnly) { base.OnKeyDown(e); return; }
+            if (HandleKey(e.Key)) e.Handled = true;
+            else base.OnKeyDown(e);
+        }
+
+        private static bool IsShiftDown()
+        {
+            try
+            {
+                var st = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift);
+                return (st & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down;
+            }
+            catch { return false; }
+        }
+
+        private void MoveSel(int delta)
+        {
+            if (_sel < 0) _sel = Count - 2;
+            else _sel = Math.Clamp(_sel + delta, 0, Count - 1);
+            Layout(false);
+            ShowTipFor(_sel);
+        }
+
+        private void Nudge(int delta)
+        {
+            if (_sel < 0) _sel = Count - 2;
+            int v = Math.Clamp(_values[_sel] + delta, 0, MaxValue);
+            if (v != _values[_sel])
+            {
+                _values[_sel] = v;
+                Layout(false);
+                ValuesChanged?.Invoke(this, EventArgs.Empty);
+            }
+            ShowTipFor(_sel);
+        }
+
+        private void ShowTipFor(int i)
+        {
+            _hover = i;
+            PlaceTip(i);
+            _tip.Visibility = Visibility.Visible;
         }
     }
 }

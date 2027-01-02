@@ -59,10 +59,9 @@ namespace FanCtrl
 
         public static void SetTempSource(int mode) => FanPipe.Call("core.setTempSource", new JsonObject { ["mode"] = mode });
         public static void SetUnified(bool on) => FanPipe.Call("core.setUnified", new JsonObject { ["on"] = on });
+        public static void ForceRefreshSpeeds() => FanPipe.Call("core.forceRefresh");
 
         public static void PumpControl() => FanPipe.Call("core.pumpControl");
-
-        public static void OverrideHotBand() => FanPipe.Call("core.overrideHotBand");
 
         public static void PollTemperatureOnly() => FanPipe.Call("core.pollTemp");
 

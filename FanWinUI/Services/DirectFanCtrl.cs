@@ -32,10 +32,9 @@ namespace FanCtrl
 
         public static void SetTempSource(int mode) { lock (Gate) FanService.Kernel.FanCore.SetTempSource(mode); }
         public static void SetUnified(bool on) { lock (Gate) FanService.Kernel.FanCore.SetUnified(on); }
+        public static void ForceRefreshSpeeds() { lock (Gate) FanService.Kernel.FanCore.ForceRefreshSpeeds(); }
 
         public static void PumpControl() { lock (Gate) FanService.Kernel.FanCore.PumpControl(); }
-
-        public static void OverrideHotBand() { lock (Gate) FanService.Kernel.FanCore.OverrideHotBand(); }
 
         public static void PollTemperatureOnly() { lock (Gate) FanService.Kernel.FanCore.PollTemperatureOnly(); }
 

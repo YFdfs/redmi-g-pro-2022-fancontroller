@@ -92,12 +92,17 @@ namespace FanUi
                 || text.Contains("找不到资源");
             if (xaml)
             {
-                // 界面文件（MainWindow.xbf 等）与 dll 版本对不上，最常见是「只覆盖了 exe/dll」。
-                bool open = AskYesNo("程序打不开：界面文件和主程序版本对不上。\r\n\r\n"
-                    + "这个错几乎都是覆盖安装造成的：只换了 exe 和 dll，界面文件（*.xbf）还是旧版本，"
-                    + "或者压缩包没解压完整。\r\n\r\n"
-                    + "办法：把下载的压缩包整个解压，用整个文件夹覆盖到程序目录（不要只复制 exe），再重新打开。\r\n\r\n"
-                    + "点「是」打开程序目录（log\\crash.log 里有具体错误）；点「否」退出。");
+                // XamlParseException 只是外层包装，单凭它不能断定是运行时还是 XBF 版本问题。
+                // 先给用户真实错误摘要，并指向记录了完整堆栈/内部异常的日志，避免误导安装运行时。
+                string detail = ex?.Message ?? "未知 XAML 错误";
+                var inner = ex?.InnerException;
+                if (inner != null) detail += "\r\n内部错误：" + inner.GetType().Name + ": " + inner.Message;
+                if (detail.Length > 900) detail = detail.Substring(0, 900) + "…";
+                bool open = AskYesNo("窗口创建失败，XAML 界面未能加载。\r\n\r\n"
+                    + detail + "\r\n\r\n"
+                    + "这条错误本身不能判断是运行时缺失、资源文件损坏还是界面版本不匹配。\r\n"
+                    + "完整异常记录在程序目录的 log\\crash.log。请先确认解压了完整压缩包；若仍失败，把该日志发给作者。\r\n\r\n"
+                    + "点「是」打开程序目录，点「否」退出。");
                 if (open) OpenFolder(AppContext.BaseDirectory);
                 return true;
             }

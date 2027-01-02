@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 
 namespace FanUi.Services
@@ -87,7 +87,12 @@ namespace FanUi.Services
 
         public static int Show(IntPtr owner, int presetMode, int perfMode, string memHint = null)
         {
-            string[] names = { "安静（EC）", "性能", "自定义" };
+            // 风扇模式：显示顺序与档位编号解耦（0 安静 1 性能 2 自定义）
+            string[] fanNames = { "安静（EC）", "性能", "自定义" };
+            int[] fanModes = { 0, 1, 2 };
+            string fanNow = "—";
+            for (int i = 0; i < fanModes.Length; i++)
+                if (fanModes[i] == presetMode) fanNow = fanNames[i];
             string[] perfNames = { "静谧", "均衡", "极速", "狂派" };
             string perfNow = (perfMode >= 0 && perfMode < perfNames.Length) ? perfNames[perfMode] : "—";
 
@@ -116,9 +121,9 @@ namespace FanUi.Services
                 for (int i = 0; i < perfNames.Length; i++)
                     AppendMenuW(perfMenu, MF_STRING, (UIntPtr)(20 + i), perfNames[i] + (perfMode == i ? "\t\u2713" : ""));
 
-                AppendMenuW(menu, MF_POPUP, (UIntPtr)fanMenu, "风扇模式\t" + names[Math.Clamp(presetMode, 0, 2)]);
-                for (int i = 0; i < names.Length; i++)
-                    AppendMenuW(fanMenu, MF_STRING, (UIntPtr)(10 + i), names[i] + (presetMode == i ? "\t\u2713" : ""));
+                AppendMenuW(menu, MF_POPUP, (UIntPtr)fanMenu, "风扇模式\t" + fanNow);
+                for (int i = 0; i < fanNames.Length; i++)
+                    AppendMenuW(fanMenu, MF_STRING, (UIntPtr)(10 + fanModes[i]), fanNames[i] + (presetMode == fanModes[i] ? "\t\u2713" : ""));
 
                 AppendMenuW(menu, MF_SEPARATOR, UIntPtr.Zero, null);
                 AppendMenuW(menu, MF_STRING, (UIntPtr)2, "清理内存");

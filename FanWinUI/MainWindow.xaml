@@ -216,6 +216,441 @@
                 <Setter Property="Spacing" Value="6" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
+            <!-- 开关：轨道只用主题强调色本体（不压暗/不降透明），悬停/按下用 白/黑 蒙层加深或提亮。吃应用自己的画刷，换主题即可跟随。 -->
+        <Style x:Key="AccentSwitchStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+        <Setter Property="Template">
+        <Setter.Value>
+        <ControlTemplate TargetType="ToggleSwitch">
+                            <Grid
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="{TemplateBinding CornerRadius}">
+        
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal">
+        
+                                            <Storyboard>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchHoverMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchPressMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Stroke">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchStrokeOff}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchFillOff}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOff}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOn}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Stroke">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchAreaGrid" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchContainerBackground}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                        <VisualState x:Name="PointerOver">
+        
+                                            <Storyboard>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchHoverMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0.14" /></DoubleAnimationUsingKeyFrames>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchPressMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchStrokeOffPointerOver}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchFillOffPointerOver}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOffPointerOver}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOnPointerOver}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Stroke">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="SwitchAreaGrid" Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchContainerBackgroundPointerOver}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="SwitchKnobOn.HorizontalAlignment" Value="Right" />
+                                                <Setter Target="SwitchKnobOn.Margin" Value="0,0,3,0" />
+                                                <Setter Target="SwitchKnobOff.HorizontalAlignment" Value="Left" />
+                                                <Setter Target="SwitchKnobOff.Margin" Value="3,0,0,0" />
+        
+                                            </VisualState.Setters>
+        
+                                            <Storyboard>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchHoverMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchPressMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0.16" /></DoubleAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchStrokeOffPressed}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchFillOffPressed}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Stroke">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOffPressed}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOnPressed}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="SwitchAreaGrid" Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchContainerBackgroundPressed}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="17" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="14" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                        <VisualState x:Name="Disabled">
+        
+                                            <Storyboard>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchHoverMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchPressMask" Storyboard.TargetProperty="Opacity"><LinearDoubleKeyFrame KeyTime="0" Value="0" /></DoubleAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="HeaderContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchHeaderForegroundDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="OffContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchContentForegroundDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="OnContentPresenter" Storyboard.TargetProperty="Foreground">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchContentForegroundDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchStrokeOffDisabled}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchFillOffDisabled}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Stroke">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource AccentMain}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Fill">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOffDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Background">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{ThemeResource ToggleSwitchKnobFillOnDisabled}" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ColorAnimationUsingKeyFrames Storyboard.TargetName="SwitchAreaGrid" Storyboard.TargetProperty="(Panel.Background).(SolidColorBrush.Color)">
+                                                    <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="{ThemeResource ToggleSwitchContainerBackgroundDisabled}" />
+                                                </ColorAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlNormalAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlNormalAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Width" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlNormalAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Height" EnableDependentAnimation="True">
+                                                    <SplineDoubleKeyFrame KeyTime="{StaticResource ControlNormalAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="12" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="ToggleStates">
+        
+                                        <VisualStateGroup.Transitions>
+                                            <VisualTransition x:Name="DraggingToOnTransition"
+                              From="Dragging"
+                              To="On"
+                              GeneratedDuration="0">
+        
+                                                <Storyboard>
+                                                    <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobCurrentToOnOffset}" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition x:Name="OnToDraggingTransition" From="On" To="Dragging" GeneratedDuration="0">
+        
+                                                <Storyboard>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition x:Name="DraggingToOffTransition"
+                              From="Dragging"
+                              To="Off"
+                              GeneratedDuration="0">
+        
+                                                <Storyboard>
+                                                    <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobCurrentToOffOffset}" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition x:Name="OnToOffTransition"
+                              From="On"
+                              To="Off"
+                              GeneratedDuration="0">
+        
+                                                <Storyboard>
+                                                    <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobOnToOffOffset}" />
+                                                </Storyboard>
+                                            </VisualTransition>
+                                            <VisualTransition x:Name="OffToOnTransition"
+                              From="Off"
+                              To="On"
+                              GeneratedDuration="0">
+        
+                                                <Storyboard>
+                                                    <RepositionThemeAnimation TargetName="SwitchKnob" FromHorizontalOffset="{Binding RelativeSource={RelativeSource TemplatedParent}, Path=TemplateSettings.KnobOffToOnOffset}" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </VisualTransition>
+                                        </VisualStateGroup.Transitions>
+                                        <VisualState x:Name="Dragging" />
+                                        <VisualState x:Name="Off" />
+                                        <VisualState x:Name="On">
+        
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="KnobTranslateTransform" Storyboard.TargetProperty="X" To="20" Duration="0" />
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobBounds" Storyboard.TargetProperty="Opacity">
+                                                    <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="OuterBorder" Storyboard.TargetProperty="Opacity">
+                                                    <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOn" Storyboard.TargetProperty="Opacity">
+                                                    <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="1" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="SwitchKnobOff" Storyboard.TargetProperty="Opacity">
+                                                    <LinearDoubleKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}" Value="0" />
+                                                </DoubleAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                    </VisualStateGroup>
+                                    <VisualStateGroup x:Name="ContentStates">
+                                        <VisualState x:Name="OffContent">
+        
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="OffContentPresenter"
+                                Storyboard.TargetProperty="Opacity"
+                                To="1"
+                                Duration="0" />
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="IsHitTestVisible" Storyboard.TargetName="OffContentPresenter">
+                                                    <DiscreteObjectKeyFrame KeyTime="0">
+                                                        <DiscreteObjectKeyFrame.Value>
+                                                            <x:Boolean>True</x:Boolean>
+                                                        </DiscreteObjectKeyFrame.Value>
+                                                    </DiscreteObjectKeyFrame>
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+                                        <VisualState x:Name="OnContent">
+        
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetName="OnContentPresenter"
+                                Storyboard.TargetProperty="Opacity"
+                                To="1"
+                                Duration="0" />
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="IsHitTestVisible" Storyboard.TargetName="OnContentPresenter">
+                                                    <DiscreteObjectKeyFrame KeyTime="0">
+                                                        <DiscreteObjectKeyFrame.Value>
+                                                            <x:Boolean>True</x:Boolean>
+                                                        </DiscreteObjectKeyFrame.Value>
+                                                    </DiscreteObjectKeyFrame>
+                                                </ObjectAnimationUsingKeyFrames>
+                                            </Storyboard>
+                                        </VisualState>
+        
+                                    </VisualStateGroup>
+        
+                                </VisualStateManager.VisualStateGroups>
+        
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <ContentPresenter x:Name="HeaderContentPresenter"
+                        x:DeferLoadStrategy="Lazy"
+                        Grid.Row="0"
+                        Content="{TemplateBinding Header}"
+                        ContentTemplate="{TemplateBinding HeaderTemplate}"
+                        Foreground="{ThemeResource ToggleSwitchHeaderForeground}"
+                        IsHitTestVisible="False"
+                        Margin="{ThemeResource ToggleSwitchTopHeaderMargin}"
+                        TextWrapping="Wrap"
+                        VerticalAlignment="Top"
+                        Visibility="Collapsed"
+                        AutomationProperties.AccessibilityView="Raw" />
+                                <Grid Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top">
+        
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="{ThemeResource ToggleSwitchPreContentMargin}" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="{ThemeResource ToggleSwitchPostContentMargin}" />
+                                    </Grid.RowDefinitions>
+        
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="12" MaxWidth="12" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid x:Name="SwitchAreaGrid" Grid.RowSpan="3" Grid.ColumnSpan="3" Margin="0,5" CornerRadius="{TemplateBinding CornerRadius}" Control.IsTemplateFocusTarget="True" Background="{ThemeResource ToggleSwitchContainerBackground}" />
+                                    <ContentPresenter x:Name="OffContentPresenter"
+                          Grid.RowSpan="3"
+                          Grid.Column="2"
+                          Opacity="0"
+                          Foreground="{TemplateBinding Foreground}"
+                          IsHitTestVisible="False"
+                          Content="{TemplateBinding OffContent}"
+                          ContentTemplate="{TemplateBinding OffContentTemplate}"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                                    <ContentPresenter x:Name="OnContentPresenter"
+                          Grid.RowSpan="3"
+                          Grid.Column="2"
+                          Opacity="0"
+                          Foreground="{TemplateBinding Foreground}"
+                          IsHitTestVisible="False"
+                          Content="{TemplateBinding OnContent}"
+                          ContentTemplate="{TemplateBinding OnContentTemplate}"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                                    <Rectangle x:Name="OuterBorder" Grid.Row="1" Height="20" Width="40" RadiusX="10" RadiusY="10" Fill="{ThemeResource ToggleSwitchFillOff}" Stroke="{ThemeResource ToggleSwitchStrokeOff}" StrokeThickness="{ThemeResource ToggleSwitchOuterBorderStrokeThickness}" />
+                                    <Rectangle x:Name="SwitchKnobBounds" Grid.Row="1" Height="20" Width="40" RadiusX="10" RadiusY="10" Fill="{ThemeResource AccentMain}" Stroke="{ThemeResource AccentMain}" StrokeThickness="{ThemeResource ToggleSwitchOnStrokeThickness}" Opacity="0" />
+                                    <Rectangle x:Name="SwitchHoverMask" Grid.Row="1" Width="40" Height="20" RadiusX="10" RadiusY="10" Fill="#FFFFFF" Opacity="0" IsHitTestVisible="False" />
+                                    <Rectangle x:Name="SwitchPressMask" Grid.Row="1" Width="40" Height="20" RadiusX="10" RadiusY="10" Fill="#000000" Opacity="0" IsHitTestVisible="False" />
+                                    <Grid x:Name="SwitchKnob"
+                          Grid.Row="1"
+                          HorizontalAlignment="Left"
+                          Width="20"
+                          Height="20">
+                                        <Border x:Name="SwitchKnobOn" Background="{ThemeResource ToggleSwitchKnobFillOn}" BorderBrush="{ThemeResource ToggleSwitchKnobStrokeOn}" BackgroundSizing="OuterBorderEdge" Width="12" Height="12" CornerRadius="7" Opacity="0" HorizontalAlignment="Center" Margin="0,0,1,0" RenderTransformOrigin="0.5, 0.5">
+                                            <Border.RenderTransform>
+                                                <CompositeTransform />
+                                            </Border.RenderTransform>
+                                        </Border>
+                                        <Rectangle x:Name="SwitchKnobOff" Fill="{ThemeResource ToggleSwitchKnobFillOff}" Width="12" Height="12" RadiusX="7" RadiusY="7" HorizontalAlignment="Center" Margin="-1,0,0,0" RenderTransformOrigin="0.5, 0.5">
+                                            <Rectangle.RenderTransform>
+                                                <CompositeTransform />
+                                            </Rectangle.RenderTransform>
+                                        </Rectangle>
+                                        <Grid.RenderTransform>
+                                            <TranslateTransform x:Name="KnobTranslateTransform" />
+                                        </Grid.RenderTransform>
+                                    </Grid>
+                                    <Thumb x:Name="SwitchThumb"
+                          AutomationProperties.AccessibilityView="Raw"
+                          Grid.RowSpan="3"
+                          Grid.ColumnSpan="3">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Rectangle Fill="Transparent" />
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+        
+                                </Grid>
+        
+                            </Grid>
+        
+                        </ControlTemplate>
+        </Setter.Value>
+        </Setter>
+        </Style>
         </Grid.Resources>
 
         <!-- 整窗等比缩放 -->
@@ -287,12 +722,19 @@
                         </Border>
                         <Button x:Name="BtnNavSettings" Style="{StaticResource NavButton}" Content="设置" Click="OnNavSettings" />
                     </Grid>
+                    <Grid Margin="0,1,0,1">
+                        <Border x:Name="NavDiagnosticsBg" CornerRadius="3" Background="{ThemeResource NavActiveBg}" Visibility="Collapsed"><Border Width="3" HorizontalAlignment="Left" Background="{ThemeResource AccentMain}" /></Border>
+                        <Button x:Name="BtnNavDiagnostics" Style="{StaticResource NavButton}" Content="诊断" Click="OnNavDiagnostics" />
+                    </Grid>
                         </StackPanel>
-                        <!-- 底部：浅色 / 深色切换（图标按钮） -->
+                        <!-- 底部：月亮主题切换在左，调色盘外观设置在右 -->
                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="2" Margin="2,0,0,10">
                             <Button x:Name="BtnThemeToggle" Style="{StaticResource IconButton}" Click="OnToggleTheme"
                                     ToolTipService.ToolTip="切换到浅色主题">
-                                <FontIcon x:Name="GlyphTheme" Glyph="&#xE706;" FontSize="16" />
+                                <FontIcon Glyph="&#xE706;" FontSize="16" />
+                            </Button>
+                            <Button x:Name="BtnAppearance" Style="{StaticResource IconButton}" Click="OnNavAppearance" ToolTipService.ToolTip="外观设置">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="16" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -637,7 +1079,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <ToggleSwitch x:Name="SwAutoClean" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Margin="0,0,2,0" Toggled="OnAutoCleanToggled" />
+                                            <ToggleSwitch x:Name="SwAutoClean" Style="{StaticResource AccentSwitchStyle}" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Margin="0,0,2,0" Toggled="OnAutoCleanToggled" />
                                             <ctl:FlatSlider x:Name="NumMemThreshold" Grid.Column="1" Minimum="50" Maximum="99" Value="90"
                                                     VerticalAlignment="Center" MinWidth="0" Margin="2,0,6,0" ValueChanged="OnMemThresholdChanged" />
                                             <TextBlock x:Name="TxtMemThreshold" Grid.Column="2" Text="90% 时自动清理" Style="{StaticResource CaptionText}"
@@ -757,23 +1199,16 @@
                                                             <!-- 曲线模式开关是自绘的：WinUI 原生 ToggleSwitch 右侧的空白 content 位会多占一截，
                                                                  导致「同时控制」「独立控制」两边间距永远对不齐。 -->
                                                         </Grid.Resources>
-                                                        <TextBlock x:Name="TxtCurveLead" Grid.Column="0" Text="拖动圆点改转速" FontSize="11.5"
+                                                        <TextBlock x:Name="TxtCurveLead" Grid.Column="0" Text="拖动圆点 / 方向键改转速" FontSize="11.5"
                                                                    Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
                                                                     HorizontalAlignment="Right" VerticalAlignment="Center">
                                                             <TextBlock Text="同时控制" FontSize="11.5"
                                                                        Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
-                                                            <Button x:Name="BtnCurveMode" Style="{StaticResource PillButton}"
-                                                                    Width="40" Height="26" MinWidth="0" Padding="0" BorderThickness="0"
-                                                                    Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                                    Click="OnCurveSplit"
-                                                                    ToolTipService.ToolTip="白点在左：两个风扇共用一条曲线；白点在右：每个风扇各一条曲线">
-                                                                <Grid Width="40" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                    <Border CornerRadius="10" Background="{ThemeResource AccentMain}" />
-                                                                    <Ellipse x:Name="CurveModeKnob" Width="12" Height="12" Fill="#FFFFFF"
-                                                                             HorizontalAlignment="Left" Margin="4,0,0,0" VerticalAlignment="Center" />
-                                                                </Grid>
-                                                            </Button>
+                                                            <ToggleSwitch x:Name="SwCurveMode" Style="{StaticResource AccentSwitchStyle}"
+                                                                          OnContent="" OffContent="" MinWidth="0" Margin="0,2,0,0"
+                                                                          VerticalAlignment="Center" Toggled="OnCurveModeToggled"
+                                                                          ToolTipService.ToolTip="白点在左：两个风扇共用一条曲线；白点在右：每个风扇各一条曲线" />
                                                             <TextBlock Text="独立控制" FontSize="11.5"
                                                                        Foreground="{ThemeResource TextTitle}" VerticalAlignment="Center" />
                                                         </StackPanel>
@@ -786,22 +1221,37 @@
 
                                                     <TextBlock x:Name="TxtCurveHint" Grid.Row="2" Margin="2,8,2,2" FontSize="11.5" LineHeight="18"
                                                                Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
-                                                               Text="纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。&#10;最右的 ≥95 °C 档由核心固定 6000 RPM（空心灰点，不可拖）。&#10;改完曲线，点【应用曲线】才生效。" />
+                                                               Text="纵轴数值 ×100 = 转速（60 即 6000 RPM）；填 0 = 交还 EC 控制。&#10;鼠标拖动圆点，或点一下曲线区后用 ←/→ 换档位、↑/↓ 调速（按住 Shift 一次 500 RPM）。&#10;改完曲线，点【应用曲线】才生效。" />
 
                                                     <Grid Grid.Row="3" Margin="0,10,0,0">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel x:Name="FanPick" Grid.Column="0" Orientation="Horizontal" Spacing="8"
-                                                                    VerticalAlignment="Center" Visibility="Collapsed">
-                                                            <Button x:Name="BtnFan1" Content="风扇 1" Style="{StaticResource PillButton}" Height="30"
-                                                                    FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="0" />
-                                                            <Button x:Name="BtnFan2" Content="风扇 2" Style="{StaticResource PillButton}" Height="30"
-                                                                    FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="1" />
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+                                                        <Grid Grid.Row="0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel x:Name="FanPick" Orientation="Horizontal" Spacing="8"
+                                                                        Grid.Column="0" VerticalAlignment="Center" Visibility="Collapsed">
+                                                                <Button x:Name="BtnFan1" Content="CPU 风扇" Style="{StaticResource PillButton}" Height="30"
+                                                                        FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="0" />
+                                                                <Button x:Name="BtnFan2" Content="GPU 风扇" Style="{StaticResource PillButton}" Height="30"
+                                                                        FontSize="11.5" Padding="16,0" Click="OnPickFan" Tag="1" />
+                                                            </StackPanel>
+                                                            <Button x:Name="BtnApply" Grid.Column="1" Content="应用曲线" Height="34" MinWidth="118"
+                                                                    Style="{StaticResource SolidButton}" Click="OnApplyCurve" />
+                                                        </Grid>
+                                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12"
+                                                                    Margin="0,8,0,0" VerticalAlignment="Center">
+                                                            <Button x:Name="BtnCurveImport" Content="导入" Style="{StaticResource PillButton}" Height="32" MinWidth="74"
+                                                                    FontSize="12" Padding="22,0" Click="OnImportCurve"
+                                                                    ToolTipService.ToolTip="从 JSON 文件导入自定义风扇曲线配置并应用" />
+                                                            <Button x:Name="BtnCurveExport" Content="导出" Style="{StaticResource PillButton}" Height="32" MinWidth="74"
+                                                                    FontSize="12" Padding="22,0" Click="OnExportCurve"
+                                                                    ToolTipService.ToolTip="把当前自定义风扇曲线配置导出为 JSON 文件" />
                                                         </StackPanel>
-                                                        <Button x:Name="BtnApply" Grid.Column="1" Content="应用曲线" Height="34" MinWidth="118"
-                                                                Style="{StaticResource SolidButton}" Click="OnApplyCurve" />
                                                     </Grid>
                                                 </Grid>
                                             </Border>
@@ -883,7 +1333,7 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <ToggleSwitch x:Name="SwTurbo" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Toggled="OnTurboToggled" />
+                                <ToggleSwitch x:Name="SwTurbo" Style="{StaticResource AccentSwitchStyle}" Grid.Column="0" OnContent="" OffContent="" MinWidth="0" Toggled="OnTurboToggled" />
                                 <TextBlock x:Name="TxtTurbo" Grid.Column="1" Text="CPU 睿频" Style="{StaticResource CaptionText}"
                                            VerticalAlignment="Center" />
                             </Grid>
@@ -914,7 +1364,7 @@
 
                     <ScrollViewer x:Name="SettingsScroll" Grid.Row="1" Margin="0,0,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <!-- 右侧留出滚动条的位置，否则右对齐的按钮会被滚动条压住 -->
-                        <StackPanel Spacing="10" Padding="0,0,18,0">
+                        <StackPanel x:Name="SettingsStack" Spacing="10" Padding="0,0,18,0">
 
                             <!-- 不适配的机器：只留这条说明 + 关于 + 退出程序，其余全部收起 -->
                             <Border x:Name="ScopeNoticeSet" Visibility="Collapsed"
@@ -926,6 +1376,7 @@
                                                Text="本程序只适配 Bitland 方案固件的 Redmi G 2022（锐龙版 / 酷睿版）。这台机器既没有可用的 EC 地址，也没有提供 Bitland WMI 接口，两个数据源都取不到，所以不显示任何监控数据。" />
                                 </StackPanel>
                             </Border>
+
 
                             <StackPanel x:Name="SettingsRunBlock" Spacing="10">
                             <!-- 运行 -->
@@ -940,7 +1391,7 @@
                                     <TextBlock x:Name="TxtBootSub" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
                                                Margin="0,2,0,0" Text="登录后自动在托盘启动" />
                                 </StackPanel>
-                                <ToggleSwitch x:Name="SwSetBoot" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
+                                <ToggleSwitch x:Name="SwSetBoot" Style="{StaticResource AccentSwitchStyle}" Grid.Column="1" OnContent="" OffContent="" MinWidth="0"
                                               HorizontalAlignment="Right" VerticalAlignment="Center" Toggled="OnSetBootToggled" />
                             </Grid>
                             <!-- Direct才有：开机启动时「弹 UAC」还是「计划任务静默（不弹 UAC）」 -->
@@ -954,10 +1405,59 @@
                                 </RadioButton>
                             </StackPanel>
 
+                            <!-- 数据刷新间隔 -->
+                            <Grid ColumnSpacing="12" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock Text="数据刷新间隔" Style="{StaticResource CaptionText}" />
+                                    <TextBlock FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
+                                               Margin="0,2,0,0" Text="温度 / 功耗 / 转速多久刷新一次（1–10 秒）" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <TextBox x:Name="BoxSetPoll" Width="56" Height="32" FontSize="13" FontFamily="Bahnschrift" Text="3"
+                                             TextAlignment="Center" VerticalAlignment="Center" Padding="0,5,0,0" CornerRadius="4"
+                                             Background="Transparent" Foreground="{ThemeResource TextMain}"
+                                             BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"
+                                             BeforeTextChanging="OnPollBoxBeforeTextChanging"
+                                             KeyDown="OnPollBoxKeyDown" LostFocus="OnPollBoxLostFocus" />
+                                    <TextBlock Text="秒" FontSize="12" Foreground="{ThemeResource TextDim}" VerticalAlignment="Center" />
+                                    <Button x:Name="BtnPollMinus" Content="−" Width="32" Height="32" Padding="0" FontSize="15"
+                                            Style="{StaticResource PillButton}" HorizontalAlignment="Center" Click="OnPollMinus" />
+                                    <Button x:Name="BtnPollPlus" Content="+" Width="32" Height="32" Padding="0" FontSize="15"
+                                            Style="{StaticResource PillButton}" HorizontalAlignment="Center" Click="OnPollPlus" />
+                                </StackPanel>
+                            </Grid>
+
                             <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
                             </StackPanel>
 
-                            <!-- 关于 -->
+                            <!-- 其他 -->
+                            <TextBlock Text="其他" Style="{StaticResource CardTitle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnReloadCfg" />
+                                <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnExit" />
+                            </StackPanel>
+
+                            <!-- 安装 / 卸载后台服务（只有Service显示；点了才弹 UAC） -->
+                            <StackPanel x:Name="SvcPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
+                                <Button x:Name="BtnSvcInstall" Content="安装服务" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnInstallService" />
+                                <Button x:Name="BtnSvcUninstall" Content="卸载服务" Height="32" MinWidth="100"
+                                        Style="{StaticResource PillButton}" Click="OnUninstallService" />
+                                <TextBlock x:Name="TxtSvcState" VerticalAlignment="Center" FontSize="11"
+                                           Foreground="{ThemeResource TextTitle}" Text="后台服务" />
+                            </StackPanel>
+                            <TextBlock x:Name="TxtSvcMsg" Visibility="Collapsed" FontSize="11.5" Foreground="{ThemeResource TextTitle}"
+                                       TextWrapping="Wrap" Margin="0,6,0,0" />
+
+                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
+
+                            <!-- 关于（放在其他下方） -->
                             <TextBlock Text="关于" Style="{StaticResource CardTitle}" />
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -977,78 +1477,96 @@
                                 </StackPanel>
                             </Grid>
 
-                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
-
-                            <!-- 其他 -->
-                            <TextBlock Text="其他" Style="{StaticResource CardTitle}" />
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <Button x:Name="BtnReloadCfg" Content="重载配置" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnReloadCfg" />
-                                <Button x:Name="BtnExit" Content="退出程序" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnExit" />
-                                <Button x:Name="BtnEcCal" Content="风扇控制校准" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
-                            </StackPanel>
-
-                            <!-- 安装 / 卸载后台服务（只有Service显示；点了才弹 UAC） -->
-                            <StackPanel x:Name="SvcPanel" Orientation="Horizontal" Spacing="10" Visibility="Collapsed">
-                                <Button x:Name="BtnSvcInstall" Content="安装服务" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnInstallService" />
-                                <Button x:Name="BtnSvcUninstall" Content="卸载服务" Height="32" MinWidth="100"
-                                        Style="{StaticResource PillButton}" Click="OnUninstallService" />
-                                <TextBlock x:Name="TxtSvcState" VerticalAlignment="Center" FontSize="11"
-                                           Foreground="{ThemeResource TextTitle}" Text="后台服务" />
-                            </StackPanel>
-                            <TextBlock x:Name="TxtSvcMsg" Visibility="Collapsed" FontSize="11.5" Foreground="{ThemeResource TextTitle}"
-                                       TextWrapping="Wrap" Margin="0,6,0,0" />
-
-                            <Border Height="1" Background="{ThemeResource CardBorder}" Margin="0,10,0,10" />
-
-                            <StackPanel x:Name="SettingsDiagBlock" Spacing="10">
-                            <!-- 诊断 -->
-                            <TextBlock Text="诊断" Style="{StaticResource CardTitle}" />
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                    <TextBlock Text="运行诊断" Style="{StaticResource CaptionText}" />
-                                    <TextBlock x:Name="TxtDiagDesc" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap"
-                                               Margin="0,2,0,0" Text="检查驱动、风扇内核、后台服务，并给出解决办法" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                    <Button x:Name="BtnDiagClear" Content="清空诊断" Height="32" MinWidth="96"
-                                            Style="{StaticResource PillButton}" Click="OnClearDiag" />
-                                    <Button x:Name="BtnDiag" Content="开始诊断" Height="32" MinWidth="96"
-                                            Style="{StaticResource PillButton}" Click="OnRunDiag" />
-                                </StackPanel>
-                            </Grid>
-                            <TextBlock x:Name="TxtEcMap" Margin="0,2,0,0" FontSize="11.5" LineHeight="18"
-                                       Foreground="{ThemeResource TextDim}" TextWrapping="Wrap"
-                                       IsTextSelectionEnabled="True" Text="EC 映射：" />
-                            <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18"
-                                       Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                       Margin="0,8,0,0" />
-                            <StackPanel x:Name="DiagRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="10"
-                                        Margin="0,6,0,0" HorizontalAlignment="Left">
-                                <Button x:Name="BtnDiagCopy" Content="复制诊断结果" Height="30" MinWidth="120"
-                                        Style="{StaticResource PillButton}" Click="OnCopyDiag" />
-                                <Button x:Name="BtnEvents" Content="事件记录" Height="30" MinWidth="96"
-                                        Style="{StaticResource PillButton}" Click="OnOpenEvents" />
-                            </StackPanel>
-                            </StackPanel>
                             <!-- 代码仍在引用、界面上不再显示的旧控件 -->
                             <StackPanel Visibility="Collapsed">
                                 <TextBlock x:Name="TxtSetAuto" Text="--" />
-                                <ToggleSwitch x:Name="SwSetReload" OnContent="" OffContent="" Toggled="OnSetReloadToggled" />
-                                <ctl:FlatSlider x:Name="NumSetPoll" Minimum="2" Maximum="10" Value="5" ValueChanged="OnSetPollChanged" />
-                                <TextBlock x:Name="TxtSetPoll" Text="5 秒" />
+                                <ToggleSwitch x:Name="SwSetReload" Style="{StaticResource AccentSwitchStyle}" OnContent="" OffContent="" Toggled="OnSetReloadToggled" />
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
 
+                <Grid x:Name="AppearancePage" Grid.Row="1" Grid.Column="1" Padding="26,6,24,18" Visibility="Collapsed">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="外观" FontSize="26" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="12" Padding="0,0,18,12">
+                            <StackPanel x:Name="AppearanceControls" Spacing="12">
+                                <Border x:Name="AccentSettingsCard" Style="{StaticResource CardStyle}" Padding="18,14,18,16">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Text="强调色" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="浅色/深色背景会自动微调显示亮度以保持清晰；色块显示并保存你选择的原色。" FontSize="11" Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button x:Name="BtnAccentRose" Style="{StaticResource PillButton}" Tag="FF1F4F" ToolTipService.ToolTip="玫红" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FFFF1F4F" /></Button>
+                                            <Button x:Name="BtnAccentOrange" Style="{StaticResource PillButton}" Tag="FF7A00" ToolTipService.ToolTip="橙色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FFFF7A00" /></Button>
+                                            <Button x:Name="BtnAccentGold" Style="{StaticResource PillButton}" Tag="FFC300" ToolTipService.ToolTip="金色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FFFFC300" /></Button>
+                                            <Button x:Name="BtnAccentGreen" Style="{StaticResource PillButton}" Tag="00C466" ToolTipService.ToolTip="绿色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FF00C466" /></Button>
+                                            <Button x:Name="BtnAccentCyan" Style="{StaticResource PillButton}" Tag="00B4D8" ToolTipService.ToolTip="青色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FF00B4D8" /></Button>
+                                            <Button x:Name="BtnAccentBlue" Style="{StaticResource PillButton}" Tag="1F7BFF" ToolTipService.ToolTip="蓝色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FF1F7BFF" /></Button>
+                                            <Button x:Name="BtnAccentPurple" Style="{StaticResource PillButton}" Tag="8B4DFF" ToolTipService.ToolTip="紫色" Width="30" Height="30" Padding="2" Click="OnAccentPreset" Background="Transparent" BorderBrush="{ThemeResource CardBorder}" BorderThickness="1"><Border Width="20" Height="20" CornerRadius="10" Background="#FF8B4DFF" /></Button>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Border x:Name="AccentPreview" Width="26" Height="26" CornerRadius="13" BorderThickness="1" BorderBrush="{ThemeResource CardBorder}" />
+                                            <TextBlock x:Name="TxtAccentHex" Width="82" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                            <Button x:Name="BtnAccentPick" Content="自定义颜色…" Height="32" MinWidth="112" Style="{StaticResource PillButton}" Click="OnAccentPick" />
+                                            <Button x:Name="BtnAccentReset" Content="恢复默认" Height="32" MinWidth="88" Style="{StaticResource PillButton}" Click="OnAccentReset" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <Border Style="{StaticResource CardStyle}" Padding="18,14,18,16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="系统占用进度条" Style="{StaticResource CardTitle}" />
+                                    <TextBlock Text="自定义温度、风扇、功耗和内存条的渐变起止颜色。" FontSize="11" Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Border x:Name="BarStartPreview" Width="24" Height="24" CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource CardBorder}" />
+                                        <TextBlock Text="起始色" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtBarStartHex" Width="72" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnBarStartPick" Content="选择…" Height="30" MinWidth="70" Style="{StaticResource PillButton}" Click="OnBarStartPick" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Border x:Name="BarEndPreview" Width="24" Height="24" CornerRadius="12" BorderThickness="1" BorderBrush="{ThemeResource CardBorder}" />
+                                        <TextBlock Text="结束色" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtBarEndHex" Width="72" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnBarEndPick" Content="选择…" Height="30" MinWidth="70" Style="{StaticResource PillButton}" Click="OnBarEndPick" />
+                                    </StackPanel>
+                                    <Button x:Name="BtnBarReset" Content="恢复默认渐变" Height="30" MinWidth="112" HorizontalAlignment="Left" Style="{StaticResource PillButton}" Click="OnBarReset" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+                <Grid x:Name="DiagnosticsPage" Grid.Row="1" Grid.Column="1" Padding="26,6,24,18" Visibility="Collapsed">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="诊断" FontSize="26" FontWeight="SemiBold" Foreground="{ThemeResource TextMain}" Margin="0,0,0,8" />
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="DiagPageContent" Spacing="10" Padding="0,0,18,12">
+                            <Border Style="{StaticResource CardStyle}" Padding="18,14,18,16">
+                                <StackPanel x:Name="SettingsDiagBlock" Visibility="Visible" Spacing="10">
+                                    <TextBlock Text="诊断" Style="{StaticResource CardTitle}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                            <TextBlock Text="运行诊断" Style="{StaticResource CaptionText}" />
+                                            <TextBlock x:Name="TxtDiagDesc" FontSize="11" Foreground="{ThemeResource TextTitle}" TextWrapping="Wrap" Margin="0,2,0,0" Text="检查驱动、风扇内核、后台服务，并给出解决办法" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                            <Button x:Name="BtnDiagClear" Content="清空诊断" Height="32" MinWidth="96" Style="{StaticResource PillButton}" Click="OnClearDiag" />
+                                            <Button x:Name="BtnDiag" Content="开始诊断" Height="32" MinWidth="96" Style="{StaticResource PillButton}" Click="OnRunDiag" />
+                                            <Button x:Name="BtnEcCal" Content="风扇控制校准" Height="32" MinWidth="112" Style="{StaticResource PillButton}" Click="OnEcCalibrate" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <TextBlock x:Name="TxtEcMap" Margin="0,2,0,0" FontSize="11.5" LineHeight="18" Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Text="EC 映射：" />
+                                    <TextBlock x:Name="TxtDiag" Visibility="Collapsed" FontSize="11.5" LineHeight="18" Foreground="{ThemeResource TextDim}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Margin="0,8,0,0" />
+                                    <StackPanel x:Name="DiagRow" Visibility="Collapsed" Orientation="Horizontal" Spacing="10" Margin="0,6,0,0" HorizontalAlignment="Left">
+                                        <Button x:Name="BtnDiagCopy" Content="复制诊断结果" Height="30" MinWidth="120" Style="{StaticResource PillButton}" Click="OnCopyDiag" />
+                                        <Button x:Name="BtnEvents" Content="事件记录" Height="30" MinWidth="96" Style="{StaticResource PillButton}" Click="OnOpenEvents" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

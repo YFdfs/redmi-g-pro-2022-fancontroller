@@ -29,7 +29,7 @@
             <SolidColorBrush x:Key="TextMain" Color="#F2F2F5"/>
             <SolidColorBrush x:Key="TextDim" Color="#9B9BA5"/>
             <SolidColorBrush x:Key="TextTitle" Color="#7C7C88"/>
-            <SolidColorBrush x:Key="AccentMain" Color="#FF2D3D"/>
+            <SolidColorBrush x:Key="AccentMain" Color="#FF1F4F"/>
             <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
             <SolidColorBrush x:Key="AccentViolet" Color="#FF7A59"/>
             <SolidColorBrush x:Key="WarnMain" Color="#F5A524"/>
@@ -44,10 +44,10 @@
             <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#3F3F4A"/>
             <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#E0E0E6"/>
             <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#F2F2F5"/>
-            <SolidColorBrush x:Key="AccentSoft" Color="#33FF2D3D"/>
+            <SolidColorBrush x:Key="AccentSoft" Color="#33FF1F4F"/>
             <SolidColorBrush x:Key="AccentHover" Color="#FF5563"/>
             <SolidColorBrush x:Key="AccentPress" Color="#D8202F"/>
-            <SolidColorBrush x:Key="AccentSoftPress" Color="#4DFF2D3D"/>
+            <SolidColorBrush x:Key="AccentSoftPress" Color="#4DFF1F4F"/>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
